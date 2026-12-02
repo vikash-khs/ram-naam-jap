@@ -174,6 +174,7 @@ function AppShell(){
   const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:Math.max(100,d.dailyGoal+delta)}));
   const todayMalaValue=data.beadIndex===0&&data.todayJap>0?108:data.beadIndex;
   const todayGoalPct=Math.min(100,data.todayJap/(data.dailyGoal*108)*100);
+  const clock=new Date(now);
   const days=Array.from({length:7},(_,i)=>{
     const dt=new Date();dt.setDate(dt.getDate()-6+i);const key=dayKey(dt),rec=data.days[key];
     return {key,jap:key===data.todayKey?data.todayJap:(rec?.jap||0),malas:key===data.todayKey?data.malasToday:(rec?.malas||0),note:key===data.todayKey?data.note:(rec?.note||"")};
@@ -190,7 +191,6 @@ function AppShell(){
   const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
   const verses=dohas as {text:string;source:string}[];
   const doha=verses[data.dohaIndex%verses.length];
-  const clock=new Date(now);
   const timerText=String(Math.floor(remainingMs/60000)).padStart(2,"0")+":"+String(Math.floor(remainingMs/1000)%60).padStart(2,"0");
 
   const Card=({children,style}: {children:React.ReactNode;style?:any})=>
@@ -287,7 +287,7 @@ function AppShell(){
         </View>
         <Card>
           <View style={s.goalTop}><View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*108)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>जाप • {en(data.dailyGoal)} माला का दैनिक लक्ष्य</Text></View><View style={[s.goalIcon,{backgroundColor:c.soft}]}><Text style={{fontSize:20}}>✧</Text></View></View>
-          <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%"}]}/></View>
+          <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
           <View style={s.goalControls}><Button label="− 10" small quiet onPress={()=>updateGoal(-10)}/><Text style={[s.goalMalaLabel,{color:c.ink}]}>{en(data.dailyGoal)} माला</Text><Button label="+ 10" small quiet onPress={()=>updateGoal(10)}/></View>
           <Text style={[s.helperText,{color:c.muted}]}>अधूरी माला कल भी यहीं से आगे बढ़ेगी।</Text>
         </Card>
@@ -313,7 +313,7 @@ function AppShell(){
         <LinearGradient colors={dark?["#182341","#272755"]:["#24214D","#4A3C70"]} style={s.targetHero}>
           <Text style={s.targetEyebrow}>YOUR RAM NAAM JOURNEY</Text>
           <Text style={s.targetNumber}>{stats.percent.toFixed(2)}%</Text>
-          <View style={s.progressTrackDark}><LinearGradient colors={["#ECA04D","#F7D68A"]} style={[s.progressFill,{width:Math.max(stats.percent>0?1:0,stats.percent)+"%"}]}/></View>
+          <View style={s.progressTrackDark}><LinearGradient colors={["#ECA04D","#F7D68A"]} style={[s.progressFill,{width:(Math.max(stats.percent>0?1:0,stats.percent)+"%") as `${number}%`}]}/></View>
           <Text style={s.targetSub}>{en(data.totalJap)} / 1,00,00,000 जाप</Text>
           <Text style={s.targetQuote}>धीरे चलें, पर श्रद्धा से चलते रहें।</Text>
         </LinearGradient>
@@ -349,7 +349,7 @@ function AppShell(){
           </View>}
           <Text style={s.timerFootnote}>स्क्रीन लॉक होने पर भी समय की गणना जारी रहती है। समाप्ति पर फ़ोन सूचना और घंटी देगा।</Text>
         </LinearGradient>
-        <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का ध्यान</Text><Text style={[s.sectionSub,{color:c.muted}]}>आपके शांत पलों का लेखा</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} मिनट</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%"}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी</Text></Card>
+        <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का ध्यान</Text><Text style={[s.sectionSub,{color:c.muted}]}>आपके शांत पलों का लेखा</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} मिनट</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:(Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%") as `${number}%`}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी</Text></Card>
         <Card><SectionTitle children="आपके ध्यान सत्र" sub="अभ्यास का इतिहास"/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} मिनट ध्यान</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>आपका पहला ध्यान सत्र यहाँ दिखाई देगा।</Text>}</Card>
       </>}
 
@@ -474,6 +474,7 @@ const s=StyleSheet.create({
   sectionSub:{fontSize:11,marginTop:3},
   percentLabel:{fontSize:18,fontWeight:"900"},
   card:{borderRadius:22,padding:16,marginBottom:14,borderWidth:1,elevation:2,shadowColor:"#15203A",shadowOpacity:.05,shadowRadius:10,shadowOffset:{width:0,height:4}},
+  row:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",gap:8,marginVertical:8},
   goalTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
   goalValue:{fontSize:27,fontWeight:"900"},
   goalOf:{fontSize:15,fontWeight:"500"},
