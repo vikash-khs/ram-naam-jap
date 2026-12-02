@@ -9,7 +9,7 @@ export type AppData = {
 };
 const KEY="ram-naam-jap-v1";
 export const initialData=(date:string):AppData=>({
-  totalJap:0,todayKey:date,todayJap:0,beadIndex:0,malasToday:0,streak:0,lastActive:date,
+  totalJap:0,todayKey:date,todayJap:0,beadIndex:0,malasToday:0,streak:0,lastActive:"",
   dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",days:{},sessions:[],photo:null,dohaIndex:0,milestoneDates:[]
 });
 export async function loadData(fallback:AppData):Promise<AppData>{
