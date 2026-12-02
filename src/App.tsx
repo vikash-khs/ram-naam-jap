@@ -185,7 +185,7 @@ function AppShell(){
     }finally{setPhotoBusy(false);}
   };
   const shareVerse=async(text:string,source:string)=>{
-    try{await Share.share({message:text+"\\n\\n— "+source+"\\nराम नाम साधना"});}catch{}
+    try{await Share.share({message:text+"\n\n— "+source+"\nराम नाम साधना"});}catch{}
   };
   const startMeditation=async()=>{
     const start=Date.now();
@@ -410,6 +410,15 @@ function AppShell(){
           </View>
           <Text style={[s.helperText,{color:c.muted}]}>यह अनुमान हर दिन आपके कुल जाप और शेष दिनों के आधार पर बदलता है।</Text>
         </Card>
+        <Card>
+          <SectionTitle children="5,000 नाम के उत्सव" sub="हर पड़ाव आपकी साधना की एक स्मृति है"/>
+          {(data.milestoneHistory||[]).length
+            ?(data.milestoneHistory||[]).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
+                <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} जाप पूरे</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
+                <Text style={{color:c.gold,fontWeight:"900"}}>✦</Text>
+              </View>)
+            :<Text style={[s.helperText,{color:c.muted}]}>पहला उत्सव 5,000 कुल जाप पर दर्ज होगा।</Text>}
+        </Card>
       </>}
 
       {tab==="ध्यान"&&<>
@@ -430,15 +439,7 @@ function AppShell(){
         </LinearGradient>
         <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का ध्यान</Text><Text style={[s.sectionSub,{color:c.muted}]}>आपके शांत पलों का लेखा</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} मिनट</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:(Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%") as `${number}%`}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी</Text></Card>
         <Card><SectionTitle children="आपके ध्यान सत्र" sub="अभ्यास का इतिहास"/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} मिनट ध्यान</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>आपका पहला ध्यान सत्र यहाँ दिखाई देगा।</Text>}</Card>
-        <Card>
-          <SectionTitle children="5,000 नाम के उत्सव" sub="हर पड़ाव आपकी साधना की एक स्मृति है"/>
-          {(data.milestoneHistory||[]).length
-            ?(data.milestoneHistory||[]).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
-                <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} जाप पूरे</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
-                <Text style={{color:c.gold,fontWeight:"900"}}>✦</Text>
-              </View>)
-            :<Text style={[s.helperText,{color:c.muted}]}>पहला उत्सव 5,000 कुल जाप पर दर्ज होगा।</Text>}
-        </Card>
+
       </>}
 
       {tab==="वाणी"&&<>
