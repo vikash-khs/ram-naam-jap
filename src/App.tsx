@@ -1,7 +1,7 @@
 import React, {useEffect, useMemo, useState} from "react";
 import {
-  Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput,
-  View, useColorScheme
+  Alert, AppState, Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput,
+  Vibration, View, useColorScheme
 } from "react-native";
 import {LinearGradient} from "expo-linear-gradient";
 import {SafeAreaProvider, SafeAreaView} from "react-native-safe-area-context";
@@ -18,6 +18,8 @@ import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./co
 import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
 import {prepareNotifications, scheduleBell} from "./core/notifications";
 import dohas from "./data/dohas.json";
+import premanandTeachings from "./data/premanand-teachings.json";
+import premanandPhotos from "./data/premanand-photos.json";
 
 const GOLD="#F6C879";
 const SAFFRON="#E87932";
@@ -49,6 +51,9 @@ function AppShell(){
   const [session,setSession]=useState<Running|null>(null);
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
+  const [celebration,setCelebration]=useState<number|null>(null);
+  const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
+  const [photoBusy,setPhotoBusy]=useState(false);
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
   const c=dark?night:light;
@@ -96,27 +101,46 @@ function AppShell(){
 
   const tap=()=>{
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
+    const malaCompletes=data.beadIndex===107;
     setData(d=>{
       const firstToday=d.lastActive!==d.todayKey;
       const previous=new Date();previous.setDate(previous.getDate()-1);
       const streak=firstToday?(d.lastActive===dayKey(previous)?d.streak+1:1):d.streak;
       let note=d.note;
-      crossed.forEach(n=>note+=(note?"\n":"")+"🙏 "+en(n)+" कुल जाप पूर्ण — "+dayKey(new Date()));
+      crossed.forEach(n=>note+=(note?"\\n":"")+"🙏 "+en(n)+" कुल जाप पूर्ण — "+dayKey(new Date()));
       const next=d.beadIndex+1;
       return {
-        ...d,totalJap:d.totalJap+1,todayJap:d.todayJap+1,
-        beadIndex:next>=MALA?0:next,malasToday:next>=MALA?d.malasToday+1:d.malasToday,
-        streak,lastActive:d.todayKey,note,
+        ...d,
+        totalJap:d.totalJap+1,
+        todayJap:d.todayJap+1,
+        beadIndex:next>=MALA?0:next,
+        malasToday:next>=MALA?d.malasToday+1:d.malasToday,
+        streak,
+        lastActive:d.todayKey,
+        note,
         dohaIndex:d.dohaIndex+(next>=MALA?1:0),
-        milestoneDates:crossed.length?[...d.milestoneDates,...crossed.map(()=>d.todayKey)]:d.milestoneDates
+        milestoneHistory:crossed.length
+          ?[...(d.milestoneHistory||[]),...crossed.map(total=>({total,date:d.todayKey}))]
+          :(d.milestoneHistory||[]),
+        milestoneDates:crossed.length
+          ?[...d.milestoneDates,...crossed.map(()=>d.todayKey)]
+          :d.milestoneDates
       };
     });
     if(data.vibration){
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      if(data.beadIndex===107)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      if(crossed.length)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if(crossed.length){
+        // 1.3–1.5 sec celebration pattern for each 5,000-jap milestone.
+        Vibration.vibrate([0,250,120,250,120,250,120,250],false);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }else if(malaCompletes){
+        // About 1.2 sec, distinct from the light single-tap feedback.
+        Vibration.vibrate([0,360,120,360,120,240],false);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      }else{
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }
     }
-    if(crossed.length)Alert.alert("जय श्री राम 🙏",en(crossed[crossed.length-1])+" कुल जाप पूर्ण हुए।");
+    if(crossed.length)setCelebration(crossed[crossed.length-1]);
   };
   const undo=()=>{
     if(!data.totalJap)return;
@@ -133,6 +157,35 @@ function AppShell(){
     if(!p.granted){Alert.alert("अनुमति आवश्यक","फोटो चुनने के लिए गैलरी की अनुमति दें।");return;}
     const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:.9});
     if(!r.canceled)setData(d=>({...d,photo:r.assets[0].uri}));
+  };
+  const downloadMaharajGallery=async()=>{
+    if(photoBusy)return;
+    setPhotoBusy(true);
+    try{
+      const directory=(FileSystem.documentDirectory||"")+"maharaj-gallery/";
+      const folder=await FileSystem.getInfoAsync(directory);
+      if(!folder.exists)await FileSystem.makeDirectoryAsync(directory,{intermediates:true});
+      let saved=0;
+      for(const photo of premanandPhotos as {id:string;fileName:string;url:string}[]){
+        const cached=data.maharajPhotoUris?.[photo.id];
+        if(cached){
+          const info=await FileSystem.getInfoAsync(cached);
+          if(info.exists){saved++;continue;}
+        }
+        const destination=directory+photo.fileName;
+        const result=await FileSystem.downloadAsync(photo.url,destination);
+        if(result.status>=200&&result.status<300){
+          setData(d=>({...d,maharajPhotoUris:{...(d.maharajPhotoUris||{}),[photo.id]:destination}}));
+          saved++;
+        }
+      }
+      Alert.alert("चित्र सेव हो गए 🙏",saved+" चित्र फ़ोन में सेव हैं और अगली बार ऑफलाइन भी खुलेंगे।");
+    }catch{
+      Alert.alert("चित्र डाउनलोड नहीं हो पाए","पहली बार चित्र सेव करने के लिए इंटरनेट चालू करें। डाउनलोड होने के बाद चित्र ऑफलाइन उपलब्ध रहेंगे।");
+    }finally{setPhotoBusy(false);}
+  };
+  const shareVerse=async(text:string,source:string)=>{
+    try{await Share.share({message:text+"\\n\\n— "+source+"\\nराम नाम साधना"});}catch{}
   };
   const startMeditation=async()=>{
     const start=Date.now();
@@ -212,7 +265,9 @@ function AppShell(){
     const d=new Date(key+"T12:00:00");return d>=weekStart&&d<=previousWeekEnd;
   }).reduce((a,[,v])=>a+v.jap,0);
   const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
-  const verses=dohas as {text:string;source:string}[];
+  const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string}[];
+  const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string}[];
+  const gallery=premanandPhotos as {id:string;title:string;caption:string;fileName:string;url:string;credit:string;license:string;page:string}[];
   const doha=verses[data.dohaIndex%verses.length];
   const timerText=String(Math.floor(remainingMs/60000)).padStart(2,"0")+":"+String(Math.floor(remainingMs/1000)%60).padStart(2,"0");
 
@@ -247,6 +302,7 @@ function AppShell(){
     {key:"साधना",symbol:"ॐ",label:"साधना"},
     {key:"संकल्प",symbol:"◉",label:"संकल्प"},
     {key:"ध्यान",symbol:"☾",label:"ध्यान"},
+    {key:"वाणी",symbol:"❖",label:"वाणी"},
     {key:"प्रगति",symbol:"⌁",label:"प्रगति"},
     {key:"अधिक",symbol:"⋯",label:"अधिक"}
   ];
@@ -374,6 +430,77 @@ function AppShell(){
         </LinearGradient>
         <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का ध्यान</Text><Text style={[s.sectionSub,{color:c.muted}]}>आपके शांत पलों का लेखा</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} मिनट</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:(Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%") as `${number}%`}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी</Text></Card>
         <Card><SectionTitle children="आपके ध्यान सत्र" sub="अभ्यास का इतिहास"/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} मिनट ध्यान</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>आपका पहला ध्यान सत्र यहाँ दिखाई देगा।</Text>}</Card>
+        <Card>
+          <SectionTitle children="5,000 नाम के उत्सव" sub="हर पड़ाव आपकी साधना की एक स्मृति है"/>
+          {(data.milestoneHistory||[]).length
+            ?(data.milestoneHistory||[]).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
+                <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} जाप पूरे</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
+                <Text style={{color:c.gold,fontWeight:"900"}}>✦</Text>
+              </View>)
+            :<Text style={[s.helperText,{color:c.muted}]}>पहला उत्सव 5,000 कुल जाप पर दर्ज होगा।</Text>}
+        </Card>
+      </>}
+
+      {tab==="वाणी"&&<>
+        <SectionTitle children="नाम की वाणी" sub="रामचरितमानस • संत-वचन • स्मरण"/>
+        <View style={s.chipsRow}>
+          <Chip label="रामचरितमानस" active={voiceTab==="मानस"} onPress={()=>setVoiceTab("मानस")}/>
+          <Chip label="प्रेमानंद जी महाराज" active={voiceTab==="महाराज जी"} onPress={()=>setVoiceTab("महाराज जी")}/>
+        </View>
+        {voiceTab==="मानस"?<>
+          <Card>
+            <Text style={[s.voiceIntro,{color:c.gold}]}>गोस्वामी तुलसीदास जी • बालकाण्ड</Text>
+            <Text style={[s.sectionTitle,{color:c.ink,marginTop:5}]}>श्रीराम-नाम की महिमा</Text>
+            <Text style={[s.helperText,{color:c.muted}]}>दोहा और चौपाइयाँ • मूल पद, प्रसंग और सरल भावार्थ</Text>
+          </Card>
+          {verses.map((v,i)=><Card key={"manas-"+i}>
+            <View style={s.voiceCardTop}>
+              <Text style={[s.voiceType,{color:c.gold}]}>{v.verseType||"पद"}</Text>
+              <Text style={[s.voiceIndex,{color:c.muted}]}>{i+1} / {verses.length}</Text>
+            </View>
+            <Text style={[s.voiceVerse,{color:c.ink}]}>{v.text}</Text>
+            {!!v.meaning&&<Text style={[s.voiceMeaning,{color:c.muted}]}>{v.meaning}</Text>}
+            <Text style={[s.dohaSource,{color:c.muted}]}>{v.source}</Text>
+            <View style={s.dohaFooter}>
+              <Pressable onPress={()=>shareVerse(v.text,v.source)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>↗ साझा करें</Text></Pressable>
+              {!!v.sourceUrl&&<Pressable onPress={()=>Linking.openURL(v.sourceUrl!)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>मूल स्रोत</Text></Pressable>}
+            </View>
+          </Card>)}
+        </>:<>
+          <Card>
+            <Text style={[s.voiceIntro,{color:c.gold}]}>श्री हित प्रेमानंद गोविंद शरण जी महाराज</Text>
+            <Text style={[s.sectionTitle,{color:c.ink,marginTop:5}]}>नाम-जप पर सत्संग से प्रेरणा</Text>
+            <Text style={[s.helperText,{color:c.muted}]}>नीचे दिए वाक्य प्रकाशित सत्संग-लेखों का हिन्दी भाव-सार हैं, शब्दशः उद्धरण नहीं। हर कार्ड में मूल लेख का लिंक दिया है।</Text>
+          </Card>
+          {teachings.map((q,i)=><Card key={"teach-"+i}>
+            <View style={s.voiceCardTop}>
+              <Text style={[s.voiceType,{color:c.gold}]}>{q.topic}</Text>
+              <Text style={[s.voiceIndex,{color:c.muted}]}>{i+1}</Text>
+            </View>
+            <Text style={[s.voiceVerse,{color:c.ink}]}>{q.text}</Text>
+            <Text style={[s.voiceType,{color:c.muted,marginTop:10}]}>{q.label}</Text>
+            <Text style={[s.dohaSource,{color:c.muted}]}>{q.source}</Text>
+            <View style={s.dohaFooter}>
+              <Pressable onPress={()=>shareVerse(q.text,"प्रेमानंद जी महाराज के सत्संग का भाव-सार")} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>↗ साझा करें</Text></Pressable>
+              <Pressable onPress={()=>Linking.openURL(q.sourceUrl)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>मूल लेख</Text></Pressable>
+            </View>
+          </Card>)}
+        </>}
+        <Card>
+          <SectionTitle children="प्रेमानंद जी महाराज के चित्र" sub="सार्वजनिक CC0 चित्र • Beenu2024"/>
+          <Text style={[s.helperText,{color:c.muted,marginTop:0}]}>चित्र Wikimedia Commons पर CC0 1.0 के अंतर्गत उपलब्ध हैं। एक बार डाउनलोड करने के बाद इन्हें बिना इंटरनेट के देखा जा सकेगा।</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingVertical:10}}>
+            {gallery.map(photo=><View key={photo.id} style={[s.premanandPhotoCard,{backgroundColor:c.surface2,borderColor:c.line}]}>
+              <Image source={{uri:data.maharajPhotoUris?.[photo.id]||photo.url}} style={s.premanandPhoto}/>
+              <Text style={[s.historyTitle,{color:c.ink,marginTop:8}]}>{photo.title}</Text>
+              <Text style={[s.historySub,{color:c.muted}]}>{photo.caption}</Text>
+              <Text style={[s.historySub,{color:c.muted}]}>श्रेय: {photo.credit} • {photo.license}</Text>
+              <Pressable onPress={()=>Linking.openURL(photo.page)} style={{marginTop:7}}><Text style={{color:c.gold,fontSize:11,fontWeight:"800"}}>लाइसेंस / स्रोत ↗</Text></Pressable>
+            </View>)}
+          </ScrollView>
+          <Button label={photoBusy?"चित्र डाउनलोड हो रहे हैं…":"चित्र ऑफलाइन सेव करें"} onPress={downloadMaharajGallery}/>
+          <Text style={[s.helperText,{color:c.muted}]}>पहली बार डाउनलोड के लिए इंटरनेट चाहिए।</Text>
+        </Card>
       </>}
 
       {tab==="प्रगति"&&<>
@@ -452,6 +579,19 @@ function AppShell(){
         </Pressable>;
       })}
     </View>
+    <Modal transparent visible={celebration!==null} animationType="fade" onRequestClose={()=>setCelebration(null)}>
+      <View style={s.celebrationBackdrop}>
+        <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
+          <Text style={s.celebrationOm}>ॐ</Text>
+          <Text style={s.celebrationEyebrow}>नाम-स्मरण का सुंदर पड़ाव</Text>
+          <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
+          <Text style={s.celebrationNumber}>{celebration===null?"":en(celebration)}</Text>
+          <Text style={s.celebrationBody}>कुल जाप पूरे हुए</Text>
+          <Text style={s.celebrationMessage}>एक-एक नाम से मन को प्रभु-स्मरण की ओर लौटाते रहें। आपकी साधना मंगलमय हो।</Text>
+          <Pressable onPress={()=>setCelebration(null)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>राम नाम जारी रखें</Text></Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>
   </SafeAreaView>;
 }
 
@@ -585,11 +725,29 @@ const s=StyleSheet.create({
   togglePill:{paddingHorizontal:13,paddingVertical:6,borderRadius:12},
   photoPreview:{width:"100%",height:180,resizeMode:"contain",borderRadius:16,marginVertical:8},
   photoPlaceholder:{height:100,borderRadius:16,borderWidth:1,borderStyle:"dashed",alignItems:"center",justifyContent:"center",gap:5},
+  voiceIntro:{fontSize:11,fontWeight:"900",letterSpacing:.4},
+  voiceCardTop:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:8},
+  voiceType:{fontSize:10,fontWeight:"900",letterSpacing:.3},
+  voiceIndex:{fontSize:10},
+  voiceVerse:{fontSize:18,lineHeight:34,fontFamily:"Tiro",marginTop:4},
+  voiceMeaning:{fontSize:12,lineHeight:20,marginTop:10,fontFamily:"Tiro"},
+  premanandPhotoCard:{width:205,borderRadius:18,borderWidth:1,padding:10},
+  premanandPhoto:{width:"100%",height:190,borderRadius:13,resizeMode:"cover",backgroundColor:"#2C294E"},
+  celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
+  celebrationCard:{width:"100%",maxWidth:360,borderRadius:28,padding:24,alignItems:"center",borderWidth:1,borderColor:"#EAC47C"},
+  celebrationOm:{fontSize:36,color:GOLD,fontFamily:"Tiro"},
+  celebrationEyebrow:{fontSize:10,color:"#F5DCA8",letterSpacing:1.1,marginTop:8},
+  celebrationTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",fontFamily:"Tiro",marginTop:12},
+  celebrationNumber:{fontSize:42,color:GOLD,fontWeight:"900",marginTop:8},
+  celebrationBody:{fontSize:14,color:"#FFF8ED",fontFamily:"Tiro"},
+  celebrationMessage:{fontSize:13,lineHeight:23,textAlign:"center",color:"rgba(255,248,237,0.78)",marginTop:14,fontFamily:"Tiro"},
+  celebrationButton:{marginTop:20,backgroundColor:"#F4CB80",borderRadius:15,paddingVertical:14,paddingHorizontal:22,width:"100%",alignItems:"center"},
+  celebrationButtonText:{color:"#251D42",fontWeight:"900",fontSize:14},
   footerNote:{textAlign:"center",fontSize:12,marginVertical:10,fontFamily:"Tiro"},
   bottomNav:{flexDirection:"row",borderTopWidth:1,paddingHorizontal:7,paddingTop:7,paddingBottom:5},
-  navItem:{flex:1,alignItems:"center",justifyContent:"center",gap:3},
+  navItem:{flex:1,alignItems:"center",justifyContent:"center",gap:3,minWidth:0},
   navIconWrap:{width:40,height:30,borderRadius:11,alignItems:"center",justifyContent:"center"},
   navSymbol:{fontSize:19},
-  navLabel:{fontSize:9},
+  navLabel:{fontSize:8},
   navActiveDot:{width:4,height:4,borderRadius:4,marginTop:1}
 });
