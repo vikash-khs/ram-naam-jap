@@ -1,4 +1,5 @@
 name: Build Ram Naam Jap APK
+# v1.3.0 includes verified Naam Mahima content, Maharaj gallery, and 5k celebrations
 
 on:
   workflow_dispatch:
