@@ -2,6 +2,8 @@ name: Build Ram Naam Jap APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -26,6 +28,8 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Run calculation unit tests
         run: npm test -- --watchAll=false
+      - name: TypeScript type check
+        run: npm run typecheck
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
       - name: Build release APK with embedded JavaScript bundle
