@@ -1,5 +1,10 @@
-import React,{useEffect,useMemo,useState} from "react";
-import {Alert,AppState,Image,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useColorScheme} from "react-native";
+import React, {useEffect, useMemo, useState} from "react";
+import {
+  Alert, AppState, Image, Pressable, ScrollView, StyleSheet, Text, TextInput,
+  View, useColorScheme
+} from "react-native";
+import {LinearGradient} from "expo-linear-gradient";
+import {SafeAreaProvider, SafeAreaView} from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
@@ -9,77 +14,553 @@ import {useFonts} from "expo-font";
 import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari-hindi";
 import {StatusBar} from "expo-status-bar";
 import {useKeepAwake} from "expo-keep-awake";
-import {AppData,DayRecord,Session,initialData,loadData,saveData} from "./core/storage";
-import {dayKey,en,milestoneCrossings,targetStats,MALA} from "./core/calculations";
-import {prepareNotifications,scheduleBell} from "./core/notifications";
+import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
+import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
+import {prepareNotifications, scheduleBell} from "./core/notifications";
 import dohas from "./data/dohas.json";
 
-const saffron="#E87924",indigo="#24204F",cream="#FFF8EE";
+const GOLD="#F6C879";
+const SAFFRON="#E87932";
 const durations=[12,24,48,60,120,240,360];
 type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number};
-export default function App(){
- const today=dayKey(new Date()),scheme=useColorScheme();
- const [data,setData]=useState<AppData>(initialData(today)),[ready,setReady]=useState(false);
- const [tab,setTab]=useState("जप"),[session,setSession]=useState<Running|null>(null);
- const [now,setNow]=useState(Date.now()),[medChoice,setMedChoice]=useState(12);
- const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
- const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
- const bg=dark?"#17162B":cream,fg=dark?"#FFF8EE":indigo,panel=dark?"#292744":"#FFFFFF";
- useKeepAwake();
- useEffect(()=>{(async()=>{const loaded=await loadData(initialData(dayKey(new Date())));setData(loaded);setReady(true);await prepareNotifications()})()},[]);
- useEffect(()=>{if(ready)saveData(data)},[data,ready]);
- useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);const sub=AppState.addEventListener("change",()=>setNow(Date.now()));return()=>{clearInterval(id);sub.remove()}},[]);
- useEffect(()=>{if(!ready)return;const key=dayKey(new Date());if(key!==data.todayKey){setData(d=>{const old:DayRecord={date:d.todayKey,jap:d.todayJap,malas:d.malasToday,note:d.note,milestones:d.milestoneDates.filter(x=>x===d.todayKey).map(()=>100000)};const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);const streak=d.lastActive===dayKey(yesterday)?d.streak:0;return {...d,todayKey:key,todayJap:0,malasToday:0,note:"",streak,days:{...d.days,[d.todayKey]:old}}})}},[now,ready,data.todayKey]);
- const minutesToday=useMemo(()=>data.sessions.filter(x=>dayKey(new Date(x.start))===data.todayKey).reduce((a,x)=>a+x.minutes,0),[data.sessions,data.todayKey]);
- const totalToday=data.todayJap,stats=targetStats(data.totalJap,new Date(now),data.dailyGoal);
- const elapsed=session?(session.elapsedBefore+(session.pausedAt?0:now-session.start)):0;
- const remainingMs=session?Math.max(0,session.planned*60000-elapsed):0;
- useEffect(()=>{if(session&&!session.pausedAt&&remainingMs===0){const done:Session={id:String(Date.now()),start:session.start,end:Date.now(),planned:session.planned,minutes:session.planned};setData(d=>({...d,sessions:[done,...d.sessions]}));setSession(null)}},[remainingMs,session]);
- const tap=()=>{const after=data.totalJap+1;const crossed=milestoneCrossings(data.totalJap,after);setData(d=>{const firstToday=d.lastActive!==d.todayKey;const previous=new Date();previous.setDate(previous.getDate()-1);const streak=firstToday?(d.lastActive===dayKey(previous)?d.streak+1:1):d.streak;let note=d.note;crossed.forEach(n=>note+=(note?"\n":"")+"🙏 "+en(n)+" कुल जाप पूर्ण — "+dayKey(new Date()));const nextBead=d.beadIndex+1;return {...d,totalJap:after,todayJap:d.todayJap+1,beadIndex:nextBead>=MALA?0:nextBead,malasToday:nextBead>=MALA?d.malasToday+1:d.malasToday,streak,lastActive:d.todayKey,note,dohaIndex:d.dohaIndex+(nextBead>=MALA?1:0),milestoneDates:crossed.length?[...d.milestoneDates,...crossed.map(()=>d.todayKey)]:d.milestoneDates}});if(data.vibration){Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);if(data.beadIndex===107)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)}if(crossed.length)Alert.alert("जय श्री राम 🙏",en(crossed[crossed.length-1])+" कुल जाप पूर्ण हुए।")};
- const undo=()=>{if(!data.totalJap)return;setData(d=>{const crossedBoundary=d.beadIndex===0;return {...d,totalJap:d.totalJap-1,todayJap:Math.max(0,d.todayJap-1),beadIndex:crossedBoundary?107:d.beadIndex-1,malasToday:crossedBoundary?Math.max(0,d.malasToday-1):d.malasToday,dohaIndex:crossedBoundary?Math.max(0,d.dohaIndex-1):d.dohaIndex}})};
- const pickPhoto=async()=>{const p=await ImagePicker.requestMediaLibraryPermissionsAsync();if(!p.granted){Alert.alert("अनुमति आवश्यक","फोटो चुनने के लिए गैलरी की अनुमति दें।");return}const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:.9});if(!r.canceled)setData(d=>({...d,photo:r.assets[0].uri}))};
- const startMeditation=async()=>{const start=Date.now();setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0});await scheduleBell(start+medChoice*60000)};
- const pauseMeditation=async()=>{if(!session)return;setSession({...session,pausedAt:Date.now(),elapsedBefore});const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync()};
- const resumeMeditation=async()=>{if(!session)return;const start=Date.now();setSession({...session,start,pausedAt:null});await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore))};
- const stopMeditation=async()=>{if(!session)return;const end=Date.now(),mins=Math.floor(elapsed/60000);setData(d=>({...d,sessions:[{id:String(end),start:session.start,end,planned:session.planned,minutes:mins},...d.sessions]}));const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync();setSession(null)};
- const exportData=async()=>{const uri=FileSystem.documentDirectory+"ram-naam-jap-backup.json";if(!uri){Alert.alert("त्रुटि","Backup storage उपलब्ध नहीं है।");return}await FileSystem.writeAsStringAsync(uri,JSON.stringify(data,null,2));await Sharing.shareAsync(uri)};
- const importData=async()=>{const r=await DocumentPicker.getDocumentAsync({type:"application/json",copyToCacheDirectory:true});if(r.canceled)return;try{const raw=await FileSystem.readAsStringAsync(r.assets[0].uri),parsed=JSON.parse(raw);if(typeof parsed.totalJap!=="number"||!parsed.days)throw Error();setData({...initialData(dayKey(new Date())),...parsed})}catch{Alert.alert("त्रुटि","यह backup file सही नहीं है।")}};
- const Card=({children}:{children:React.ReactNode})=><View style={[s.card,{backgroundColor:panel}]}>{children}</View>;
- const Btn=({label,onPress,small=false}:{label:string;onPress:()=>void;small?:boolean})=><Pressable onPress={onPress} style={[s.btn,small&&s.smallBtn]}><Text style={{color:small?indigo:"white",fontWeight:"700",fontSize:small?13:16}}>{label}</Text></Pressable>;
- const Heading=({children}:{children:string})=><Text style={[s.heading,{color:fg}]}>{children}</Text>;
- const Circle=({label,value,goal,color}:{label:string;value:number;goal:number;color:string})=><View style={[s.activityRing,{borderColor:color}]}><Text style={[s.ringPercent,{color:fg}]}>{Math.min(100,Math.round(value/Math.max(1,goal)*100))}%</Text><Text style={[s.ringLabel,{color:fg}]}>{label}</Text><Text style={[s.ringSmall,{color:fg}]}>{en(value)} / {en(goal)}</Text></View>;
- const days=Array.from({length:7},(_,i)=>{const dt=new Date();dt.setDate(dt.getDate()-6+i);const k=dayKey(dt),record=data.days[k];return {key:k,jap:k===data.todayKey?data.todayJap:(record?.jap||0),malas:k===data.todayKey?data.malasToday:(record?.malas||0),note:k===data.todayKey?data.note:(record?.note||"")}});
- const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);const yesterdayKey=dayKey(yesterday),yesterdayJap=data.days[yesterdayKey]?.jap||0;
- const this7=days.reduce((a,x)=>a+x.jap,0),previous7=Object.entries(data.days).filter(([k])=>{const d=new Date(k+"T12:00:00");const start=new Date();start.setDate(start.getDate()-13);const end=new Date();end.setDate(end.getDate()-7);return d>=start&&d<=end}).reduce((a,[,v])=>a+v.jap,0);
- const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
- const doha=(dohas as {text:string;source:string}[])[data.dohaIndex%(dohas as any[]).length];
- if(!ready||!fontsLoaded)return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:cream}}><Text>राम नाम जाप लोड हो रहा है…</Text></View>;
- return <View style={{flex:1,backgroundColor:bg}}><StatusBar style={dark?"light":"dark"}/><ScrollView contentContainerStyle={{padding:16,paddingBottom:96}}>
- <Text style={[s.brand,{color:saffron}]}>॥ श्री राम ॥</Text>
- {tab==="जप"&&<><Text style={[s.sub,{color:fg}]}>राम नाम जाप</Text>
- <View style={s.malaOuter}>{Array.from({length:108},(_,i)=>{const angle=(i/108)*Math.PI*2-Math.PI/2,r=103,x=110+Math.cos(angle)*r,y=110+Math.sin(angle)*r;return <View key={i} style={[s.bead,{left:x-4,top:y-4,backgroundColor:i<data.beadIndex?saffron:"#D9C7B2"}]}/>})}<Pressable onPress={tap} style={s.tapCircle}><Text style={s.ram}>राम</Text><Text style={[s.count,{color:fg}]}>{data.beadIndex||0}</Text><Text style={{color:fg,fontSize:12}}> / 108</Text></Pressable></View>
- <Text style={[s.stats,{color:fg}]}>आज {en(data.malasToday)} माला • आज {en(data.todayJap)} जाप • कुल {en(data.totalJap)}</Text><View style={s.row}><Btn label="जप करें 🙏" onPress={tap}/><Btn label="Undo" onPress={undo} small/></View>
- <View style={s.grid}><Card><Text style={s.metric}>{en(data.malasToday)}</Text><Text style={s.muted}>माला पूर्ण</Text></Card><Card><Text style={s.metric}>{en(data.totalJap)}</Text><Text style={s.muted}>कुल जाप</Text></Card><Card><Text style={s.metric}>{data.streak}</Text><Text style={s.muted}>दिन streak</Text></Card></View>
- <Card><Heading>आज का लक्ष्य</Heading><Text style={s.metric}>{en(data.todayJap)} / {en(data.dailyGoal*108)}</Text><View style={s.track}><View style={[s.fill,{width:Math.min(100,data.todayJap/(data.dailyGoal*108)*100)+"%"}]}/></View><View style={s.row}><Btn label="− 10" small onPress={()=>setData(d=>({...d,dailyGoal:Math.max(100,d.dailyGoal-10)}))}/><Text style={{color:fg}}>लक्ष्य {en(data.dailyGoal)} माला</Text><Btn label="+ 10" small onPress={()=>setData(d=>({...d,dailyGoal:d.dailyGoal+10}))}/></View><Text style={s.muted}>अधूरी माला अगले दिन भी जारी रहेगी।</Text></Card>
- <Card><Heading>राम जी का दोहा</Heading><Text style={[s.doha,{fontFamily:"Tiro"}]}>{doha.text}</Text><Text style={s.muted}>{doha.source}</Text><Btn label="अगला दोहा" small onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))}/></Card></>}
- {tab==="लक्ष्य"&&<><Text style={[s.sub,{color:fg}]}>1 करोड़ जाप संकल्प</Text><Card><Text style={s.metric}>{stats.percent.toFixed(2)}%</Text><View style={s.track}><View style={[s.fill,{width:stats.percent+"%"}]}/></View><Text style={s.heading}>{en(data.totalJap)} / 1,00,00,000</Text><Text style={s.muted}>बाकी जाप: {en(stats.remaining)}</Text><Text style={s.muted}>दिन शेष: {en(stats.daysLeft)}</Text><Text style={s.muted}>रोज़ ज़रूरी: {en(stats.neededPerDay)} जाप • {en(stats.neededMalasPerDay)} माला</Text><Text style={[s.heading,{color:stats.shortfall?"#C2410C":"#16803D"}]}>{stats.shortfall?"⚠ वर्तमान लक्ष्य से 1 करोड़ पूरा नहीं होगा":"लक्ष्य समय पर पूरा हो सकता है"}</Text><Text style={s.muted}>दैनिक लक्ष्य पर अनुमानित कुल: {en(stats.projected)}</Text></Card></>}
- {tab==="ध्यान"&&<><Text style={[s.sub,{color:fg}]}>ध्यान सत्र</Text><Card><Heading>समय चुनें</Heading><View style={s.wrap}>{durations.map(n=><Pressable key={n} onPress={()=>setMedChoice(n)} style={[s.pill,medChoice===n&&{backgroundColor:saffron}]}><Text style={{color:medChoice===n?"white":indigo}}>{n} मिनट</Text></Pressable>)}</View>{session?<><Text style={s.metric}>{Math.floor(remainingMs/60000)}:{String(Math.floor(remainingMs/1000)%60).padStart(2,"0")} शेष</Text><View style={s.row}><Btn label={session.pausedAt?"Resume":"Pause"} onPress={session.pausedAt?resumeMeditation:pauseMeditation}/><Btn label="Stop" small onPress={stopMeditation}/></View></>:<Btn label="ध्यान शुरू करें" onPress={startMeditation}/>}</Card><Card><Heading>सत्र इतिहास</Heading>{data.sessions.slice(0,20).map(x=><Text key={x.id} style={s.muted}>{new Date(x.start).toLocaleDateString("en-IN")} • {x.minutes} मिनट</Text>)}</Card></>}
- {tab==="डैशबोर्ड"&&<><Text style={[s.sub,{color:fg}]}>दैनिक गतिविधि</Text><View style={s.row}><Circle label="Jap" value={data.todayJap} goal={data.dailyGoal*108} color={saffron}/><Circle label="Dhyan" value={minutesToday} goal={data.dhyanGoal} color="#5E63BB"/></View><Card><Heading>आज बनाम कल</Heading><Text style={s.metric}>{en(data.todayJap)} बनाम {en(yesterdayJap)} जाप</Text><Text style={s.muted}>पिछले 7 दिन: {en(this7)} • उससे पहले: {en(previous7)}</Text><Text style={s.muted}>अब तक का सर्वश्रेष्ठ दिन: {en(bestDay)} जाप</Text></Card><Card><Heading>पिछले 7 दिन</Heading><View style={s.chart}>{days.map(d=><View key={d.key} style={s.barCol}><View style={[s.bar,{height:Math.max(4,100*d.jap/Math.max(1,...days.map(x=>x.jap)))}]}/><Text style={s.barText}>{d.key.slice(8)}</Text></View>)}</View></Card></>}
- {tab==="इतिहास"&&<><Text style={[s.sub,{color:fg}]}>इतिहास और नोट्स</Text><Card><Heading>आज का नोट</Heading><TextInput multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))} placeholder="आज का अनुभव लिखें…" placeholderTextColor="#999" style={s.input}/><Text style={s.muted}>Auto-save चालू है</Text></Card><Card><Heading>पिछले 7 दिन</Heading>{days.slice().reverse().map(d=><View key={d.key} style={s.dayRow}><Text style={{color:fg,fontWeight:"700"}}>{d.key} • {en(d.malas)} माला • {en(d.jap)} जाप</Text><Text style={s.muted}>{d.note||"कोई नोट नहीं"}</Text></View>)}</Card></>}
- {tab==="सेटिंग"&&<><Text style={[s.sub,{color:fg}]}>सेटिंग</Text><Card><Heading>ध्यान लक्ष्य: {data.dhyanGoal} मिनट</Heading><View style={s.row}><Btn label="− 5" small onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Btn label="+ 5" small onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View><Heading>Theme</Heading><View style={s.wrap}>{(["system","light","dark"] as const).map(t=><Pressable key={t} style={s.pill} onPress={()=>setData(d=>({...d,theme:t}))}><Text style={{color:indigo}}>{t==="system"?"Auto":t==="light"?"Light":"Dark"}</Text></Pressable>)}</View><Pressable onPress={()=>setData(d=>({...d,vibration:!d.vibration}))}><Text style={s.heading}>Vibration: {data.vibration?"ON":"OFF"}</Text></Pressable><Btn label="हनुमान जी की फोटो चुनें" onPress={pickPhoto}/>{data.photo&&<><Image source={{uri:data.photo}} style={{width:"100%",height:180,resizeMode:"contain"}}/><Btn label="फोटो हटाएँ" small onPress={()=>setData(d=>({...d,photo:null}))}/></>}<Btn label="Backup export करें" onPress={exportData}/><Btn label="Backup import करें" onPress={importData}/><Text style={s.muted}>सारा जाप डेटा इसी फोन में रहता है।</Text></Card></>}
- </ScrollView><View style={[s.nav,{backgroundColor:panel}]}>{["जप","लक्ष्य","ध्यान","डैशबोर्ड","इतिहास","सेटिंग"].map(t=><Pressable key={t} onPress={()=>setTab(t)} style={{alignItems:"center",flex:1,paddingVertical:11}}><Text style={{color:tab===t?saffron:fg,fontSize:11,fontWeight:tab===t?"800":"500"}}>{t}</Text></Pressable>)}</View></View>
+type Palette={
+  bg:string;surface:string;surface2:string;ink:string;muted:string;line:string;
+  gold:string;accent:string;soft:string;heroText:string;nav:string;
+};
+const light:Palette={
+  bg:"#F4F0E9",surface:"#FFFFFF",surface2:"#F8F3EC",ink:"#201B42",muted:"#817D8A",
+  line:"#E8E0D5",gold:"#D69C42",accent:"#D96E28",soft:"#F7EBDD",heroText:"#FFF8ED",nav:"#FFFCF7"
+};
+const night:Palette={
+  bg:"#090F20",surface:"#121B31",surface2:"#17233D",ink:"#F8F2E8",muted:"#9BA8C0",
+  line:"#273652",gold:"#F6C879",accent:"#F28A43",soft:"#29334D",heroText:"#FFF8ED",nav:"#10192B"
+};
+const hindiDate=(date:Date)=>date.toLocaleDateString("hi-IN",{weekday:"long",day:"numeric",month:"long"});
+const greeting=(date:Date)=>{const h=date.getHours();return h<11?"सुप्रभात":h<16?"शुभ दोपहर":h<20?"शुभ संध्या":"शुभ रात्रि"};
+
+function App(){return <SafeAreaProvider><AppShell/></SafeAreaProvider>}
+export default App;
+
+function AppShell(){
+  const today=dayKey(new Date()), scheme=useColorScheme();
+  const [data,setData]=useState<AppData>(initialData(today));
+  const [ready,setReady]=useState(false);
+  const [tab,setTab]=useState("साधना");
+  const [session,setSession]=useState<Running|null>(null);
+  const [now,setNow]=useState(Date.now());
+  const [medChoice,setMedChoice]=useState(24);
+  const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
+  const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
+  const c=dark?night:light;
+  useKeepAwake();
+
+  useEffect(()=>{(async()=>{
+    const loaded=await loadData(initialData(dayKey(new Date())));
+    setData(loaded);setReady(true);await prepareNotifications();
+  })()},[]);
+  useEffect(()=>{if(ready)saveData(data)},[data,ready]);
+  useEffect(()=>{
+    const id=setInterval(()=>setNow(Date.now()),1000);
+    const sub=AppState.addEventListener("change",()=>setNow(Date.now()));
+    return()=>{clearInterval(id);sub.remove()};
+  },[]);
+  useEffect(()=>{
+    if(!ready)return;
+    const key=dayKey(new Date());
+    if(key!==data.todayKey){
+      setData(d=>{
+        const old:DayRecord={date:d.todayKey,jap:d.todayJap,malas:d.malasToday,note:d.note,milestones:[]};
+        const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
+        const streak=d.lastActive===dayKey(yesterday)?d.streak:0;
+        return {...d,todayKey:key,todayJap:0,malasToday:0,note:"",streak,days:{...d.days,[d.todayKey]:old}};
+      });
+    }
+  },[now,ready,data.todayKey]);
+
+  const minutesToday=useMemo(
+    ()=>data.sessions.filter(x=>dayKey(new Date(x.start))===data.todayKey).reduce((sum,x)=>sum+x.minutes,0),
+    [data.sessions,data.todayKey]
+  );
+  const stats=targetStats(data.totalJap,new Date(now),data.dailyGoal);
+  const elapsed=session?(session.elapsedBefore+(session.pausedAt?0:now-session.start)):0;
+  const remainingMs=session?Math.max(0,session.planned*60000-elapsed):0;
+  useEffect(()=>{
+    if(session&&!session.pausedAt&&remainingMs===0){
+      const end=Date.now();
+      const done:Session={id:String(end),start:session.start,end,planned:session.planned,minutes:session.planned};
+      setData(d=>({...d,sessions:[done,...d.sessions]}));
+      if(data.vibration)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setSession(null);
+    }
+  },[remainingMs,session]);
+
+  const tap=()=>{
+    const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
+    setData(d=>{
+      const firstToday=d.lastActive!==d.todayKey;
+      const previous=new Date();previous.setDate(previous.getDate()-1);
+      const streak=firstToday?(d.lastActive===dayKey(previous)?d.streak+1:1):d.streak;
+      let note=d.note;
+      crossed.forEach(n=>note+=(note?"\n":"")+"🙏 "+en(n)+" कुल जाप पूर्ण — "+dayKey(new Date()));
+      const next=d.beadIndex+1;
+      return {
+        ...d,totalJap:d.totalJap+1,todayJap:d.todayJap+1,
+        beadIndex:next>=MALA?0:next,malasToday:next>=MALA?d.malasToday+1:d.malasToday,
+        streak,lastActive:d.todayKey,note,
+        dohaIndex:d.dohaIndex+(next>=MALA?1:0),
+        milestoneDates:crossed.length?[...d.milestoneDates,...crossed.map(()=>d.todayKey)]:d.milestoneDates
+      };
+    });
+    if(data.vibration){
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if(data.beadIndex===107)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      if(crossed.length)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    }
+    if(crossed.length)Alert.alert("जय श्री राम 🙏",en(crossed[crossed.length-1])+" कुल जाप पूर्ण हुए।");
+  };
+  const undo=()=>{
+    if(!data.totalJap)return;
+    setData(d=>{
+      const boundary=d.beadIndex===0;
+      return {...d,totalJap:d.totalJap-1,todayJap:Math.max(0,d.todayJap-1),
+        beadIndex:boundary?107:d.beadIndex-1,malasToday:boundary?Math.max(0,d.malasToday-1):d.malasToday,
+        dohaIndex:boundary?Math.max(0,d.dohaIndex-1):d.dohaIndex};
+    });
+    if(data.vibration)Haptics.selectionAsync();
+  };
+  const pickPhoto=async()=>{
+    const p=await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if(!p.granted){Alert.alert("अनुमति आवश्यक","फोटो चुनने के लिए गैलरी की अनुमति दें।");return;}
+    const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:.9});
+    if(!r.canceled)setData(d=>({...d,photo:r.assets[0].uri}));
+  };
+  const startMeditation=async()=>{
+    const start=Date.now();
+    setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0});
+    await scheduleBell(start+medChoice*60000);
+  };
+  const pauseMeditation=async()=>{
+    if(!session)return;
+    setSession({...session,pausedAt:Date.now(),elapsedBefore:elapsed});
+    const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync();
+  };
+  const resumeMeditation=async()=>{
+    if(!session)return;
+    const start=Date.now();
+    setSession({...session,start,pausedAt:null});
+    await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore));
+  };
+  const stopMeditation=async()=>{
+    if(!session)return;
+    const end=Date.now(),mins=Math.floor(elapsed/60000);
+    setData(d=>({...d,sessions:[{id:String(end),start:session.start,end,planned:session.planned,minutes:mins},...d.sessions]}));
+    const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync();setSession(null);
+  };
+  const exportData=async()=>{
+    const uri=FileSystem.documentDirectory+"ram-naam-jap-backup.json";
+    if(!uri){Alert.alert("त्रुटि","Backup storage उपलब्ध नहीं है।");return;}
+    await FileSystem.writeAsStringAsync(uri,JSON.stringify(data,null,2));
+    await Sharing.shareAsync(uri);
+  };
+  const importData=async()=>{
+    const r=await DocumentPicker.getDocumentAsync({type:"application/json",copyToCacheDirectory:true});
+    if(r.canceled)return;
+    try{
+      const raw=await FileSystem.readAsStringAsync(r.assets[0].uri),parsed=JSON.parse(raw);
+      if(typeof parsed.totalJap!=="number"||!parsed.days)throw Error();
+      setData({...initialData(dayKey(new Date())),...parsed});
+    }catch{Alert.alert("त्रुटि","यह backup file सही नहीं है।");}
+  };
+  const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:Math.max(100,d.dailyGoal+delta)}));
+  const todayMalaValue=data.beadIndex===0&&data.totalJap>0?108:data.beadIndex;
+  const todayGoalPct=Math.min(100,data.todayJap/(data.dailyGoal*108)*100);
+  const days=Array.from({length:7},(_,i)=>{
+    const dt=new Date();dt.setDate(dt.getDate()-6+i);const key=dayKey(dt),rec=data.days[key];
+    return {key,jap:key===data.todayKey?data.todayJap:(rec?.jap||0),malas:key===data.todayKey?data.malasToday:(rec?.malas||0),note:key===data.todayKey?data.note:(rec?.note||"")};
+  });
+  const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
+  const yesterdayJap=data.days[dayKey(yesterday)]?.jap||0;
+  const this7=days.reduce((a,x)=>a+x.jap,0);
+  const previous7=Object.entries(data.days).filter(([key])=>{
+    const d=new Date(key+"T12:00:00"),start=new Date(),end=new Date();
+    start.setDate(start.getDate()-13);end.setDate(end.getDate()-7);return d>=start&&d<=end;
+  }).reduce((a,[,v])=>a+v.jap,0);
+  const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
+  const verses=dohas as {text:string;source:string}[];
+  const doha=verses[data.dohaIndex%verses.length];
+  const clock=new Date(now);
+  const timerText=String(Math.floor(remainingMs/60000)).padStart(2,"0")+":"+String(Math.floor(remainingMs/1000)%60).padStart(2,"0");
+
+  const Card=({children,style}: {children:React.ReactNode;style?:any})=>
+    <View style={[s.card,{backgroundColor:c.surface,borderColor:c.line},style]}>{children}</View>;
+  const SectionTitle=({children,sub}: {children:string;sub?:string})=>
+    <View style={{marginBottom:14}}>
+      <Text style={[s.sectionTitle,{color:c.ink}]}>{children}</Text>
+      {!!sub&&<Text style={[s.sectionSub,{color:c.muted}]}>{sub}</Text>}
+    </View>;
+  const Button=({label,onPress,small=false,quiet=false}: {label:string;onPress:()=>void;small?:boolean;quiet?:boolean})=>
+    <Pressable onPress={onPress} style={[s.button,small&&s.buttonSmall,quiet&&{backgroundColor:c.soft}]}>
+      <Text style={[s.buttonText,{color:quiet?c.ink:"#201B42"},small&&{fontSize:13}]}>{label}</Text>
+    </Pressable>;
+  const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
+    <Pressable onPress={onPress} style={[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line}]}>
+      <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
+    </Pressable>;
+  const ActivityRing=({label,value,goal,color,unit}:{label:string;value:number;goal:number;color:string;unit:string})=>
+    <View style={[s.activityRing,{borderColor:c.line}]}>
+      <View style={[s.activityArc,{borderColor:color,borderTopColor:color,borderRightColor:color,
+        transform:[{rotate:Math.min(360,Math.max(0,value/Math.max(1,goal)*360))+"deg"}]}]}/>
+      <Text style={[s.activityPct,{color:c.ink}]}>{Math.min(100,Math.round(value/Math.max(1,goal)*100))}%</Text>
+      <Text style={[s.activityLabel,{color:c.muted}]}>{label}</Text>
+      <Text style={[s.activityValue,{color:c.ink}]}>{en(value)} {unit}</Text>
+    </View>;
+  const navItems=[
+    {key:"साधना",symbol:"ॐ",label:"साधना"},
+    {key:"संकल्प",symbol:"◉",label:"संकल्प"},
+    {key:"ध्यान",symbol:"☾",label:"ध्यान"},
+    {key:"प्रगति",symbol:"⌁",label:"प्रगति"},
+    {key:"अधिक",symbol:"⋯",label:"अधिक"}
+  ];
+
+  if(!ready||!fontsLoaded)return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:night.bg}}><Text style={{color:"#FFF8ED",fontFamily:"Tiro"}}>राम नाम साधना तैयार हो रही है…</Text></View>;
+
+  return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
+    <StatusBar style={dark?"light":"dark"}/>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
+      <View style={s.topbar}>
+        <View style={s.brandMark}><Text style={s.brandOm}>ॐ</Text></View>
+        <View style={{flex:1}}>
+          <Text style={[s.brandTitle,{color:c.ink}]}>राम नाम साधना</Text>
+          <Text style={[s.brandSubtitle,{color:c.muted}]}>THE QUIET WITHIN  •  OFFLINE</Text>
+        </View>
+        <View style={[s.streakPill,{backgroundColor:c.surface,borderColor:c.line}]}>
+          <Text style={{fontSize:15}}>✦</Text><Text style={{color:c.ink,fontWeight:"800"}}>{data.streak}</Text>
+        </View>
+      </View>
+
+      {tab==="साधना"&&<>
+        <View style={s.welcomeRow}>
+          <View><Text style={[s.greeting,{color:c.muted}]}>{greeting(clock)}</Text><Text style={[s.dateLine,{color:c.ink}]}>{hindiDate(clock)}</Text></View>
+          <Text style={[s.mantraTag,{color:c.gold}]}>श्री राम जय राम</Text>
+        </View>
+        <LinearGradient colors={dark?["#182341","#262957","#53345E"]:["#24214D","#3E3567","#815044"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.hero}>
+          <View style={s.heroGlowOne}/><View style={s.heroGlowTwo}/>
+          <View style={s.heroTop}>
+            <View><Text style={s.heroEyebrow}>TODAY'S SADHANA</Text><Text style={s.heroHeading}>नाम में ही शांति है</Text></View>
+            <View style={s.liveBadge}><View style={s.liveDot}/><Text style={s.liveText}>OFFLINE</Text></View>
+          </View>
+          <Text style={s.heroInstruction}>एकाग्र मन से नाम का स्मरण करें</Text>
+          <View style={s.malaWrap}>
+            <View style={s.malaHalo}/><View style={s.malaHaloInner}/>
+            {Array.from({length:108},(_,i)=>{
+              const angle=(i/108)*Math.PI*2-Math.PI/2,r=112,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
+              const active=i<todayMalaValue;
+              return <View key={i} style={[s.malaBead,{left:x-3,top:y-3,backgroundColor:active?GOLD:"rgba(255,255,255,0.24)",width:active?7:5,height:active?7:5}]}/>;
+            })}
+            <Pressable accessibilityRole="button" accessibilityLabel="राम नाम जप जोड़ें" onPress={tap} style={s.malaTap}>
+              <Text style={s.malaTapHint}>माला प्रगति</Text>
+              <Text style={s.malaRam}>राम</Text>
+              <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / 108</Text></Text>
+              <Text style={s.malaTapHint}>TAP TO JAP</Text>
+            </Pressable>
+          </View>
+          <View style={s.heroBottom}>
+            <View><Text style={s.heroMetric}>{en(data.malasToday)} माला</Text><Text style={s.heroMetricSub}>आज पूर्ण</Text></View>
+            <View style={s.heroDivider}/>
+            <View><Text style={s.heroMetric}>{en(data.todayJap)}</Text><Text style={s.heroMetricSub}>आज के जाप</Text></View>
+            <View style={s.heroDivider}/>
+            <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>कुल जाप</Text></View>
+          </View>
+          <Pressable onPress={tap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
+          <Pressable onPress={undo} style={s.undoLink}><Text style={s.undoText}>↶  पिछला जाप वापस लें</Text></Pressable>
+        </LinearGradient>
+
+        <View style={s.sectionRow}>
+          <View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का संकल्प</Text><Text style={[s.sectionSub,{color:c.muted}]}>हर श्वास के साथ एक स्मरण</Text></View>
+          <Text style={[s.percentLabel,{color:c.gold}]}>{Math.round(todayGoalPct)}%</Text>
+        </View>
+        <Card>
+          <View style={s.goalTop}><View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*108)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>जाप • {en(data.dailyGoal)} माला का दैनिक लक्ष्य</Text></View><View style={[s.goalIcon,{backgroundColor:c.soft}]}><Text style={{fontSize:20}}>✧</Text></View></View>
+          <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%"}]}/></View>
+          <View style={s.goalControls}><Button label="− 10" small quiet onPress={()=>updateGoal(-10)}/><Text style={[s.goalMalaLabel,{color:c.ink}]}>{en(data.dailyGoal)} माला</Text><Button label="+ 10" small quiet onPress={()=>updateGoal(10)}/></View>
+          <Text style={[s.helperText,{color:c.muted}]}>अधूरी माला कल भी यहीं से आगे बढ़ेगी।</Text>
+        </Card>
+
+        <View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>मन का एक विचार</Text><Text style={[s.sectionSub,{color:c.muted}]}>राम जी का आज का दोहा</Text></View><Text style={{color:c.gold,fontSize:22}}>✺</Text></View>
+        <LinearGradient colors={dark?["#18223A","#202B45"]:["#FFF9F0","#F4EADD"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.dohaCard,{borderColor:c.line}]}>
+          <Text style={[s.dohaQuote,{color:c.gold}]}>“</Text>
+          <Text style={[s.dohaText,{color:c.ink}]}>{doha.text}</Text>
+          <Text style={[s.dohaSource,{color:c.muted}]}>{doha.source}</Text>
+          <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>शब्दों को धीरे पढ़ें, भाव को महसूस करें</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>अगला  →</Text></Pressable></View>
+        </LinearGradient>
+        <Pressable onPress={()=>setTab("ध्यान")} style={{marginTop:16}}>
+          <LinearGradient colors={["#D87832","#B84E2F"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.meditationBanner}>
+            <View style={s.bannerIcon}><Text style={{fontSize:21,color:"#FFF5E8"}}>☾</Text></View>
+            <View style={{flex:1}}><Text style={s.bannerTitle}>कुछ पल स्वयं के लिए</Text><Text style={s.bannerSub}>ध्यान शुरू करें · 12 से 360 मिनट</Text></View>
+            <Text style={s.bannerArrow}>→</Text>
+          </LinearGradient>
+        </Pressable>
+      </>}
+
+      {tab==="संकल्प"&&<>
+        <SectionTitle children="एक करोड़ का संकल्प" sub="31 दिसंबर 2027 तक • हर नाम एक कदम"/>
+        <LinearGradient colors={dark?["#182341","#272755"]:["#24214D","#4A3C70"]} style={s.targetHero}>
+          <Text style={s.targetEyebrow}>YOUR RAM NAAM JOURNEY</Text>
+          <Text style={s.targetNumber}>{stats.percent.toFixed(2)}%</Text>
+          <View style={s.progressTrackDark}><LinearGradient colors={["#ECA04D","#F7D68A"]} style={[s.progressFill,{width:Math.max(stats.percent>0?1:0,stats.percent)+"%"}]}/></View>
+          <Text style={s.targetSub}>{en(data.totalJap)} / 1,00,00,000 जाप</Text>
+          <Text style={s.targetQuote}>धीरे चलें, पर श्रद्धा से चलते रहें।</Text>
+        </LinearGradient>
+        <View style={s.metricGrid}>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>शेष जाप</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.remaining)}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>दिन शेष</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.daysLeft)}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>रोज़ ज़रूरी</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.neededMalasPerDay)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>माला / दिन</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>वर्तमान लक्ष्य</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.dailyGoal)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>माला / दिन</Text></Card>
+        </View>
+        <Card><SectionTitle children="आपकी अनुमानित यात्रा" sub="वर्तमान दैनिक लक्ष्य जारी रखने पर"/>
+          <Text style={[s.projectionNumber,{color:c.ink}]}>{en(stats.projected)} <Text style={[s.goalOf,{color:c.muted}]}>जाप</Text></Text>
+          <View style={[s.notice,{backgroundColor:stats.shortfall?(dark?"#482E32":"#FFF0E9"):(dark?"#203F38":"#EAF6EF")}]}>
+            <Text style={{fontSize:18}}>{stats.shortfall?"↗":"✦"}</Text>
+            <Text style={{flex:1,color:stats.shortfall?"#D66C4C":"#3C9A6C",fontWeight:"700"}}>{stats.shortfall?"वर्तमान दैनिक लक्ष्य से 1 करोड़ पूरा नहीं होगा। आवश्यक माला बढ़ाने पर विचार करें।":"आपकी वर्तमान गति लक्ष्य तक पहुँच सकती है।"}</Text>
+          </View>
+          <Text style={[s.helperText,{color:c.muted}]}>यह अनुमान हर दिन आपके कुल जाप और शेष दिनों के आधार पर बदलता है।</Text>
+        </Card>
+      </>}
+
+      {tab==="ध्यान"&&<>
+        <SectionTitle children="ध्यान में उतरें" sub="श्वास को सहज रहने दें • मन को स्थिर होने दें"/>
+        <LinearGradient colors={dark?["#171E3A","#262654","#402F55"]:["#29234E","#4B3B70","#795044"]} style={s.meditationHero}>
+          <Text style={s.targetEyebrow}>SILENCE IS A PRACTICE</Text>
+          <Text style={s.meditationHeading}>शांत हो जाएँ।</Text>
+          <Text style={s.meditationSub}>यह समय केवल आपका है।</Text>
+          <View style={s.timerRingOuter}><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
+            <Text style={s.timerText}>{session?timerText:String(medChoice).padStart(2,"0")+":00"}</Text>
+            <Text style={s.timerCaption}>{session?(session.pausedAt?"PAUSED":"REMAINING"):"MINUTES"}</Text>
+          </View></View></View>
+          {!session?<><Text style={s.durationTitle}>ध्यान की अवधि चुनें</Text><View style={s.durationGrid}>{durations.map(n=><Pressable key={n} onPress={()=>setMedChoice(n)} style={[s.durationButton,medChoice===n&&s.durationSelected]}><Text style={[s.durationText,medChoice===n&&{color:"#251D42"}]}>{n}</Text><Text style={[s.durationUnit,medChoice===n&&{color:"#5C4B59"}]}>मिनट</Text></Pressable>)}</View><Pressable onPress={startMeditation} style={s.beginButton}><Text style={s.beginButtonText}>ध्यान आरंभ करें  →</Text></Pressable></>:<View style={s.row}>
+            {session.pausedAt?<Pressable onPress={resumeMeditation} style={s.beginButton}><Text style={s.beginButtonText}>जारी रखें</Text></Pressable>:<Pressable onPress={pauseMeditation} style={s.pauseButton}><Text style={s.pauseText}>विराम दें</Text></Pressable>}
+            <Pressable onPress={stopMeditation} style={s.stopButton}><Text style={s.stopText}>समाप्त करें</Text></Pressable>
+          </View>}
+          <Text style={s.timerFootnote}>स्क्रीन लॉक होने पर भी समय की गणना जारी रहती है। समाप्ति पर फ़ोन सूचना और घंटी देगा।</Text>
+        </LinearGradient>
+        <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का ध्यान</Text><Text style={[s.sectionSub,{color:c.muted}]}>आपके शांत पलों का लेखा</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} मिनट</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%"}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी</Text></Card>
+        <Card><SectionTitle children="आपके ध्यान सत्र" sub="अभ्यास का इतिहास"/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} मिनट ध्यान</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>आपका पहला ध्यान सत्र यहाँ दिखाई देगा।</Text>}</Card>
+      </>}
+
+      {tab==="प्रगति"&&<>
+        <SectionTitle children="आपकी साधना का सफ़र" sub="छोटे अभ्यास, गहरी शांति"/>
+        <View style={[s.ringsCard,{backgroundColor:c.surface,borderColor:c.line}]}>
+          <View style={s.ringPair}>
+            <ActivityRing label="Jap" value={data.todayJap} goal={data.dailyGoal*108} color={c.gold} unit="जाप"/>
+            <ActivityRing label="Dhyan" value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit="मिनट"/>
+          </View>
+          <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>आज की साधना • दैनिक लक्ष्य के सापेक्ष</Text>
+        </View>
+        <View style={s.metricGrid}>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>आज</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.todayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>कल</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(yesterdayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>इस सप्ताह</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(this7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>पिछला सप्ताह</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(previous7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
+        </View>
+        <Card><SectionTitle children="सात दिनों की लय" sub="हर बार लौटना ही अभ्यास है"/>
+          <View style={s.chart}>{days.map(d=>{
+            const max=Math.max(1,...days.map(x=>x.jap));
+            return <View key={d.key} style={s.barColumn}>
+              <Text style={[s.barValue,{color:c.muted}]}>{d.jap?en(d.jap):"·"}</Text>
+              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E69A4B","#F4CC7C"]} style={[s.barFill,{height:Math.max(d.jap?6:2,105*d.jap/max)}]}/></View>
+              <Text style={[s.barDay,{color:c.muted}]}>{d.key.slice(8)}</Text>
+            </View>;
+          })}</View>
+        </Card>
+        <Card><SectionTitle children="आपका सर्वश्रेष्ठ दिन" sub="अब तक का सबसे अधिक जाप"/>
+          <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>जाप</Text></Text>
+          <Text style={[s.helperText,{color:c.muted}]}>आपकी निरंतरता ही आपकी उपलब्धि है।</Text>
+        </Card>
+      </>}
+
+      {tab==="अधिक"&&<>
+        <SectionTitle children="आपकी निजी साधना" sub="नोट्स • स्मृतियाँ • प्राथमिकताएँ"/>
+        <Card><SectionTitle children="आज का मनन" sub="अपने विचार लिखें — अपने लिए"/>
+          <TextInput multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
+            placeholder="आज मन में क्या चल रहा है? किस बात के लिए कृतज्ञ हैं?" placeholderTextColor={c.muted}
+            style={[s.noteInput,{color:c.ink,borderColor:c.line,backgroundColor:c.surface2}]}/>
+          <Text style={[s.helperText,{color:c.muted}]}>आपके नोट अपने आप इसी फ़ोन में सेव होते हैं।</Text>
+        </Card>
+        <Card><SectionTitle children="पिछले सात दिन" sub="आपकी साधना डायरी"/>
+          {days.slice().reverse().map(d=><View key={d.key} style={[s.dayRow,{borderBottomColor:c.line}]}>
+            <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{d.key===data.todayKey?"आज":d.key} · {en(d.malas)} माला</Text><Text style={[s.historySub,{color:c.muted}]}>{en(d.jap)} जाप</Text>{!!d.note&&<Text style={[s.notePreview,{color:c.muted}]} numberOfLines={2}>{d.note}</Text>}</View>
+            <Text style={{color:c.gold,fontWeight:"800"}}>{d.jap>0?"✦":"—"}</Text>
+          </View>)}
+        </Card>
+        <Card><SectionTitle children="सेटिंग और अनुभव" sub="अपने अभ्यास को अपनी तरह रखें"/>
+          <Text style={[s.settingLabel,{color:c.ink}]}>ध्यान का दैनिक लक्ष्य</Text>
+          <View style={s.settingRow}><Button label="− 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Text style={[s.settingValue,{color:c.ink}]}>{data.dhyanGoal} मिनट</Text><Button label="+ 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View>
+          <Text style={[s.settingLabel,{color:c.ink}]}>रंग रूप</Text>
+          <View style={s.chipsRow}>{(["system","light","dark"] as const).map(v=><Chip key={v} label={v==="system"?"Auto":v==="light"?"Light":"Dark"} active={data.theme===v} onPress={()=>setData(d=>({...d,theme:v}))}/>)}</View>
+          <Pressable onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
+          <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
+          <Text style={[s.settingLabel,{color:c.ink}]}>हनुमान जी का चित्र</Text>
+          {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:24,color:c.gold}}>ॐ</Text><Text style={{color:c.muted,fontSize:12}}>अपना प्रिय चित्र चुनें</Text></View>}
+          <View style={s.row}><View style={{flex:1}}><Button label="गैलरी से चुनें" onPress={pickPhoto}/></View>{!!data.photo&&<Button label="हटाएँ" quiet small onPress={()=>setData(d=>({...d,photo:null}))}/>}</View>
+          <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
+          <Text style={[s.settingLabel,{color:c.ink}]}>आपका डेटा</Text>
+          <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>कोई अकाउंट नहीं • कोई विज्ञापन नहीं • डेटा इस डिवाइस पर</Text>
+          <View style={s.row}><View style={{flex:1}}><Button label="Backup export" onPress={exportData}/></View><View style={{flex:1}}><Button label="Backup import" quiet onPress={importData}/></View></View>
+          <Text style={[s.helperText,{color:c.muted,marginTop:8}]}>Health Connect से कोई डेटा साझा नहीं किया जाता।</Text>
+        </Card>
+        <Text style={[s.footerNote,{color:c.muted}]}>शांति बाहर नहीं, भीतर मिलती है।  ·  जय श्री राम</Text>
+      </>}
+    </ScrollView>
+    <View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
+      {navItems.map(item=>{
+        const active=tab===item.key;
+        return <Pressable key={item.key} onPress={()=>setTab(item.key)} style={s.navItem}>
+          <View style={[s.navIconWrap,active&&{backgroundColor:dark?"#32324E":"#F5E8D8"}]}>
+            <Text style={[s.navSymbol,{color:active?c.gold:c.muted}]}>{item.symbol}</Text>
+          </View>
+          <Text style={[s.navLabel,{color:active?c.ink:c.muted,fontWeight:active?"800":"500"}]}>{item.label}</Text>
+          {active&&<View style={[s.navActiveDot,{backgroundColor:c.gold}]}/>}
+        </Pressable>;
+      })}
+    </View>
+  </SafeAreaView>;
 }
+
 const s=StyleSheet.create({
- brand:{fontSize:20,textAlign:"center",fontWeight:"800",marginTop:8},sub:{fontSize:23,fontWeight:"800",textAlign:"center",marginVertical:14},
- card:{padding:16,borderRadius:18,marginVertical:8,elevation:2},malaOuter:{width:220,height:220,alignSelf:"center",marginVertical:20,position:"relative",alignItems:"center",justifyContent:"center"},
- bead:{width:8,height:8,borderRadius:5,position:"absolute"},tapCircle:{width:158,height:158,borderRadius:100,backgroundColor:"#FFF0DE",alignItems:"center",justifyContent:"center",elevation:3},
- ram:{fontFamily:"Tiro",fontSize:40,color:saffron},count:{fontSize:34,fontWeight:"800"},stats:{textAlign:"center",marginVertical:8,fontSize:14},
- row:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",gap:8,marginVertical:8},wrap:{flexDirection:"row",flexWrap:"wrap",gap:8,marginVertical:10},grid:{flexDirection:"row",gap:8,marginVertical:8},
- btn:{backgroundColor:saffron,paddingHorizontal:18,paddingVertical:14,borderRadius:14,alignItems:"center",justifyContent:"center",marginVertical:5},smallBtn:{paddingVertical:9,backgroundColor:"#F2E5D7"},
- metric:{fontSize:22,fontWeight:"800",color:indigo},muted:{fontSize:13,color:"#777",marginTop:5},heading:{fontSize:17,fontWeight:"800",color:indigo,marginBottom:8},
- track:{height:12,backgroundColor:"#E9DCCF",borderRadius:10,overflow:"hidden",marginVertical:10},fill:{height:12,backgroundColor:saffron,borderRadius:10},doha:{fontSize:19,lineHeight:34,color:indigo,marginVertical:10},
- pill:{backgroundColor:"#F2E5D7",padding:10,borderRadius:20},input:{minHeight:100,textAlignVertical:"top",color:indigo,fontSize:16},
- nav:{flexDirection:"row",borderTopWidth:1,borderColor:"#DDD"},dayRow:{paddingVertical:8,borderBottomWidth:.5,borderColor:"#DDD"},
- activityRing:{width:142,height:142,borderRadius:80,borderWidth:12,alignItems:"center",justifyContent:"center"},ringPercent:{fontSize:22,fontWeight:"800"},ringLabel:{fontSize:15,fontWeight:"700"},ringSmall:{fontSize:10},
- chart:{height:135,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-around"},barCol:{alignItems:"center",justifyContent:"flex-end",flex:1,height:130},bar:{width:18,backgroundColor:saffron,borderTopLeftRadius:5,borderTopRightRadius:5},barText:{fontSize:10,color:"#777",marginTop:5}
+  topbar:{flexDirection:"row",alignItems:"center",gap:11,marginBottom:16},
+  brandMark:{width:42,height:42,borderRadius:15,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#B98C52"},
+  brandOm:{fontSize:24,color:GOLD,fontFamily:"Tiro"},
+  brandTitle:{fontSize:17,fontWeight:"800",fontFamily:"Tiro"},
+  brandSubtitle:{fontSize:8,letterSpacing:1.4,marginTop:2,fontWeight:"700"},
+  streakPill:{paddingHorizontal:12,paddingVertical:8,borderRadius:16,borderWidth:1,flexDirection:"row",alignItems:"center",gap:6},
+  welcomeRow:{flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",marginBottom:13},
+  greeting:{fontSize:13},dateLine:{fontSize:15,fontWeight:"800",fontFamily:"Tiro",marginTop:3},
+  mantraTag:{fontSize:11,fontWeight:"700",letterSpacing:.4,paddingBottom:2},
+  hero:{borderRadius:28,padding:18,overflow:"hidden",marginBottom:23,borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
+  heroGlowOne:{position:"absolute",width:230,height:230,borderRadius:120,backgroundColor:"rgba(230,173,99,0.12)",top:85,left:-90},
+  heroGlowTwo:{position:"absolute",width:180,height:180,borderRadius:100,backgroundColor:"rgba(143,130,220,0.12)",right:-70,bottom:10},
+  heroTop:{flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"},
+  heroEyebrow:{color:"#E8C88E",fontSize:9,fontWeight:"800",letterSpacing:2},
+  heroHeading:{color:"#FFF8ED",fontSize:21,fontWeight:"800",fontFamily:"Tiro",marginTop:5},
+  liveBadge:{flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:9,paddingVertical:6,borderRadius:12,backgroundColor:"rgba(255,255,255,0.1)",borderWidth:1,borderColor:"rgba(255,255,255,0.14)"},
+  liveDot:{width:6,height:6,borderRadius:5,backgroundColor:"#A6D9A7"},
+  liveText:{color:"#E8E8F0",fontSize:8,fontWeight:"800",letterSpacing:1},
+  heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8,fontFamily:"Tiro"},
+  malaWrap:{width:250,height:250,alignSelf:"center",marginTop:12,marginBottom:10,alignItems:"center",justifyContent:"center"},
+  malaHalo:{position:"absolute",width:236,height:236,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.23)"},
+  malaHaloInner:{position:"absolute",width:208,height:208,borderRadius:110,borderWidth:1,borderColor:"rgba(255,255,255,0.10)"},
+  malaBead:{position:"absolute",width:6,height:6,borderRadius:4,shadowColor:GOLD,shadowOpacity:.5,shadowRadius:3},
+  malaTap:{width:168,height:168,borderRadius:100,backgroundColor:"rgba(13,20,48,0.72)",borderWidth:1,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center",shadowColor:"#000",shadowOpacity:.35,shadowRadius:22,elevation:8},
+  malaTapHint:{fontSize:8,color:"rgba(255,248,237,0.62)",letterSpacing:1.7,fontWeight:"800"},
+  malaRam:{fontSize:51,fontFamily:"Tiro",color:"#F8CE86",lineHeight:66},
+  malaNumber:{fontSize:20,color:"#FFF7E9",fontWeight:"800",marginTop:1},
+  malaDenom:{fontSize:11,color:"rgba(255,248,237,0.58)",fontWeight:"500"},
+  heroBottom:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",borderTopWidth:1,borderBottomWidth:1,borderColor:"rgba(255,255,255,0.13)",paddingVertical:12,marginTop:4},
+  heroMetric:{color:"#FFF6E9",fontSize:18,fontWeight:"800",textAlign:"center"},
+  heroMetricSub:{color:"rgba(255,248,237,0.62)",fontSize:9,marginTop:2,textAlign:"center"},
+  heroDivider:{height:30,width:1,backgroundColor:"rgba(255,255,255,0.15)"},
+  heroAction:{backgroundColor:"#F3C879",paddingVertical:13,borderRadius:15,alignItems:"center",marginTop:13},
+  heroActionText:{color:"#282044",fontWeight:"900",fontSize:14},
+  undoLink:{alignItems:"center",paddingTop:12},
+  undoText:{color:"rgba(255,248,237,0.65)",fontSize:11},
+  sectionRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:10,marginTop:2},
+  sectionTitle:{fontSize:18,fontWeight:"800",fontFamily:"Tiro"},
+  sectionSub:{fontSize:11,marginTop:3},
+  percentLabel:{fontSize:18,fontWeight:"900"},
+  card:{borderRadius:22,padding:16,marginBottom:14,borderWidth:1,elevation:2,shadowColor:"#15203A",shadowOpacity:.05,shadowRadius:10,shadowOffset:{width:0,height:4}},
+  goalTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
+  goalValue:{fontSize:27,fontWeight:"900"},
+  goalOf:{fontSize:15,fontWeight:"500"},
+  muted:{fontSize:12,marginTop:3},
+  goalIcon:{width:40,height:40,borderRadius:14,alignItems:"center",justifyContent:"center"},
+  progressTrack:{height:9,borderRadius:10,overflow:"hidden",marginTop:15,marginBottom:10},
+  progressFill:{height:"100%",borderRadius:10},
+  goalControls:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:2},
+  goalMalaLabel:{fontSize:13,fontWeight:"800"},
+  helperText:{fontSize:11,lineHeight:18,marginTop:9},
+  button:{backgroundColor:"#E9A354",paddingHorizontal:15,paddingVertical:12,borderRadius:13,alignItems:"center",justifyContent:"center"},
+  buttonSmall:{paddingHorizontal:16,paddingVertical:9},
+  buttonText:{fontWeight:"800",fontSize:14},
+  dohaCard:{borderRadius:23,padding:19,borderWidth:1,marginBottom:10},
+  dohaQuote:{fontSize:40,lineHeight:40,fontWeight:"900"},
+  dohaText:{fontSize:19,lineHeight:35,fontFamily:"Tiro",marginVertical:6},
+  dohaSource:{fontSize:11,marginTop:10,fontFamily:"Tiro"},
+  dohaFooter:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8},
+  nextDoha:{paddingHorizontal:13,paddingVertical:9,borderRadius:12,backgroundColor:"rgba(207,153,81,0.18)"},
+  meditationBanner:{borderRadius:21,padding:15,flexDirection:"row",alignItems:"center",gap:12},
+  bannerIcon:{width:43,height:43,borderRadius:14,backgroundColor:"rgba(255,255,255,0.14)",alignItems:"center",justifyContent:"center"},
+  bannerTitle:{fontSize:15,color:"#FFF8ED",fontFamily:"Tiro",fontWeight:"800"},
+  bannerSub:{fontSize:10,color:"rgba(255,248,237,0.75)",marginTop:4},
+  bannerArrow:{color:"#FFF4E4",fontSize:23},
+  targetHero:{padding:22,borderRadius:27,marginBottom:16,overflow:"hidden"},
+  targetEyebrow:{fontSize:9,fontWeight:"800",letterSpacing:1.9,color:"#E9CD98"},
+  targetNumber:{fontSize:48,fontWeight:"900",color:"#FFF8ED",marginTop:12},
+  progressTrackDark:{height:10,borderRadius:9,backgroundColor:"rgba(255,255,255,0.16)",overflow:"hidden",marginTop:8},
+  targetSub:{color:"rgba(255,248,237,0.83)",fontSize:13,marginTop:12,fontWeight:"700"},
+  targetQuote:{color:"rgba(255,248,237,0.6)",fontSize:12,marginTop:12,fontFamily:"Tiro"},
+  metricGrid:{flexDirection:"row",flexWrap:"wrap",gap:9,marginBottom:8},
+  metricLabel:{fontSize:11,fontWeight:"600"},
+  metricValue:{fontSize:22,fontWeight:"900",marginTop:8},
+  metricUnit:{fontSize:10,marginTop:1},
+  projectionNumber:{fontSize:29,fontWeight:"900"},
+  notice:{borderRadius:15,padding:13,flexDirection:"row",alignItems:"center",gap:10,marginTop:14},
+  meditationHero:{borderRadius:28,padding:20,alignItems:"center",marginBottom:15},
+  meditationHeading:{fontSize:27,fontFamily:"Tiro",fontWeight:"800",color:"#FFF8ED",marginTop:12},
+  meditationSub:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:4},
+  timerRingOuter:{width:222,height:222,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.22)",alignItems:"center",justifyContent:"center",marginVertical:18},
+  timerRingMiddle:{width:195,height:195,borderRadius:100,borderWidth:2,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center"},
+  timerRingInner:{width:170,height:170,borderRadius:90,backgroundColor:"rgba(10,16,40,0.35)",alignItems:"center",justifyContent:"center"},
+  timerText:{fontSize:43,fontWeight:"300",color:"#FFF8ED",fontVariant:["tabular-nums"]},
+  timerCaption:{fontSize:9,color:"#E9CD98",letterSpacing:2,marginTop:2,fontWeight:"800"},
+  durationTitle:{fontSize:13,color:"#FFF8ED",fontFamily:"Tiro",fontWeight:"800",marginBottom:11},
+  durationGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8},
+  durationButton:{width:"22%",paddingVertical:10,borderRadius:13,alignItems:"center",backgroundColor:"rgba(255,255,255,0.1)",borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
+  durationSelected:{backgroundColor:"#F4CB80",borderColor:"#F4CB80"},
+  durationText:{fontSize:16,fontWeight:"900",color:"#FFF8ED"},
+  durationUnit:{fontSize:9,color:"rgba(255,248,237,0.7)",marginTop:1},
+  beginButton:{backgroundColor:"#F4CB80",paddingVertical:14,paddingHorizontal:24,borderRadius:15,alignItems:"center",marginTop:16,flex:1},
+  beginButtonText:{color:"#251D42",fontWeight:"900",fontSize:14},
+  pauseButton:{backgroundColor:"rgba(255,255,255,0.15)",paddingVertical:14,paddingHorizontal:24,borderRadius:15,alignItems:"center",flex:1},
+  pauseText:{color:"#FFF8ED",fontWeight:"800"},
+  stopButton:{backgroundColor:"rgba(255,160,130,0.16)",paddingVertical:14,paddingHorizontal:20,borderRadius:15,alignItems:"center",flex:1},
+  stopText:{color:"#FFD7C8",fontWeight:"800"},
+  timerFootnote:{fontSize:10,color:"rgba(255,248,237,0.52)",textAlign:"center",lineHeight:16,marginTop:13},
+  historyRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:"#D8D0C5",gap:10},
+  historyIcon:{width:34,height:34,borderRadius:12,alignItems:"center",justifyContent:"center"},
+  historyTitle:{fontSize:13,fontWeight:"800"},
+  historySub:{fontSize:10,marginTop:3},
+  historyDuration:{fontSize:18,fontWeight:"900"},
+  ringsCard:{borderRadius:24,borderWidth:1,padding:19,marginBottom:14},
+  ringPair:{flexDirection:"row",justifyContent:"space-around",marginBottom:10},
+  activityRing:{width:139,height:139,borderRadius:72,borderWidth:8,alignItems:"center",justifyContent:"center",position:"relative"},
+  activityArc:{position:"absolute",width:139,height:139,borderRadius:72,borderWidth:8,opacity:.8},
+  activityPct:{fontSize:25,fontWeight:"900"},
+  activityLabel:{fontSize:11,fontWeight:"800",marginTop:2},
+  activityValue:{fontSize:10,marginTop:2},
+  chart:{height:170,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-around",gap:6,paddingTop:12},
+  barColumn:{flex:1,height:155,alignItems:"center",justifyContent:"flex-end"},
+  barValue:{fontSize:8,marginBottom:5},
+  barTrack:{height:110,width:"72%",borderRadius:9,justifyContent:"flex-end",overflow:"hidden"},
+  barFill:{width:"100%",borderRadius:9},
+  barDay:{fontSize:9,marginTop:6},
+  bestValue:{fontSize:35,fontWeight:"900"},
+  noteInput:{minHeight:110,borderWidth:1,borderRadius:16,padding:13,textAlignVertical:"top",fontSize:15,fontFamily:"Tiro",lineHeight:25},
+  dayRow:{paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,flexDirection:"row",alignItems:"center"},
+  notePreview:{fontSize:11,marginTop:5,lineHeight:17},
+  settingLabel:{fontSize:13,fontWeight:"800",marginTop:12,marginBottom:8},
+  settingRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
+  settingValue:{fontWeight:"900",fontSize:16},
+  chipsRow:{flexDirection:"row",gap:8},
+  chip:{borderWidth:1,paddingHorizontal:15,paddingVertical:9,borderRadius:13},
+  settingToggle:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:13,borderBottomWidth:1},
+  togglePill:{paddingHorizontal:13,paddingVertical:6,borderRadius:12},
+  photoPreview:{width:"100%",height:180,resizeMode:"contain",borderRadius:16,marginVertical:8},
+  photoPlaceholder:{height:100,borderRadius:16,borderWidth:1,borderStyle:"dashed",alignItems:"center",justifyContent:"center",gap:5},
+  footerNote:{textAlign:"center",fontSize:12,marginVertical:10,fontFamily:"Tiro"},
+  bottomNav:{flexDirection:"row",borderTopWidth:1,paddingHorizontal:7,paddingTop:7,paddingBottom:5},
+  navItem:{flex:1,alignItems:"center",justifyContent:"center",gap:3},
+  navIconWrap:{width:40,height:30,borderRadius:11,alignItems:"center",justifyContent:"center"},
+  navSymbol:{fontSize:19},
+  navLabel:{fontSize:9},
+  navActiveDot:{width:4,height:4,borderRadius:4,marginTop:1}
 });
