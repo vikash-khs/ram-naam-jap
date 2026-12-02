@@ -1,42 +1,44 @@
 # Ram Naam Jap 🙏
 
-Offline-first personal Android jap and meditation companion built with React Native, Expo and TypeScript.
+An offline-first Hindi devotional jap and meditation companion for Android, built with Expo, React Native and TypeScript.
 
-## Build the APK from your phone (no Expo account or laptop)
+## Build an installable APK from a phone
 
-1. Open the repository's **Actions** tab: https://github.com/vikash-khs/ram-naam-jap/actions
-2. Select **Build Ram Naam Jap APK**.
-3. Tap **Run workflow** and confirm on branch `main`.
-4. Wait for the run to complete successfully.
-5. Open the run, then download the `ram-naam-jap-debug-apk` artifact.
-6. Extract the artifact ZIP and install `app-debug.apk` on Android.
+1. Open **Actions** in this GitHub repository.
+2. Choose **Build Ram Naam Jap APK**.
+3. Tap **Run workflow**, then confirm on branch `main`.
+4. Wait for tests, TypeScript validation and the Android release build to finish.
+5. Open the run's **Artifacts** section and download `ram-naam-jap-release-apk`.
+6. Extract the ZIP and install `app-release.apk` on Android.
 
-No EAS / Expo account is used. GitHub Actions performs the Android build. The app itself does not connect to ChatGPT, a remote database, or a paid service.
+The release build bundles its JavaScript locally. It does not need Metro, ChatGPT, Expo EAS or a laptop to run. GitHub is used only to compile and distribute the APK.
 
-## Included in this initial prototype
+## Experience
 
-- Local jap counter with undo, 108-bead progress ring and haptic feedback.
-- Daily goal of at least 100 malas; unfinished mala progress carries over at midnight.
-- Local day rollover, history, seven-day notes and lakh milestone notes/celebration.
-- One-crore goal calculations through 31 December 2027, using Indian number formatting.
-- Meditation timer with timestamp-based countdown, pause/resume/stop and scheduled notification.
-- Basic Jap and Dhyan activity rings, comparisons and seven-day bar chart.
-- Editable doha JSON collection, gallery photo selection and JSON backup/import.
-- Tiro Devanagari Hindi font, saffron/indigo styling and light/dark/system theme selection.
-- Unit tests for date rollover, lakh milestones and one-crore target maths.
+- A meditation-first home screen with a deep indigo devotional hero, gold accents, 108-bead mala visualization and one-touch Ram Naam counter.
+- Saffron/gold daily intention progress, daily goal controls and milestone celebrations.
+- A one-crore jap sankalp through 31 December 2027 with projected completion.
+- Guided self-timed meditation choices: 12, 24, 48, 60, 120, 240 and 360 minutes.
+- Scheduled local meditation completion notification, pause/resume/stop and session history.
+- Jap and Dhyan activity rings, daily/weekly comparisons, seven-day chart and best day.
+- Daily reflection notes, seven-day history, curated doha card with editable JSON verse collection.
+- Personal Hanuman image from gallery, vibration/theme preferences and JSON backup/restore.
+- Tiro Devanagari Hindi typography, system/light/dark themes, responsive safe-area layout.
+- Offline local persistence; no account, analytics, ads, paid APIs or tracking SDK.
 
-## Developer commands
+## Development
 
 ```bash
 npm install
 npm test
+npm run typecheck
 npx expo prebuild --platform android
 ```
 
-## Known limitations / QA
+## Known limitations
 
-This is an initial prototype. The APK has not yet been built or tested on a physical phone. Meditation completion uses scheduled Android notifications rather than a dedicated foreground service; Android battery policies can defer delivery. Health Connect integration is not enabled. Streak/history edge cases and photo persistence should be tested on the target device. Confirm the exact textual recension and source references in `src/data/dohas.json` before extending the verses. The app includes no analytics, advertisements, tracking SDK, paid API or login.
+This remains a personal prototype requiring real-device testing. Meditation uses scheduled Android notifications, not a dedicated Android foreground service; Android battery management can delay notifications. Health Connect writing is not integrated and no health information is accessed. The exact textual recension and source references in `src/data/dohas.json` should be verified before extending. Streak and historic comparisons are straightforward local calculations and should be checked across date-boundary cases.
 
-## Local data
+## Local data and backup
 
-Records are stored on-device using AsyncStorage. Export a JSON backup periodically. Clearing app storage or uninstalling the app may delete local data.
+Records are stored on-device using AsyncStorage. Export a JSON backup before uninstalling or clearing app data, then restore it after reinstalling. The app does not sync your data to a server.
