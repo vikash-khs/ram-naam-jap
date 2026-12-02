@@ -7,7 +7,7 @@ export function rollDay(previousKey:string, now:Date) { return previousKey === d
 export function milestoneCrossings(before:number, after:number) {
   if (after <= before) return [];
   const first = Math.floor(before/100_000)+1, last = Math.floor(after/100_000);
-  return Array.from({length:Math.max(0,last-first+1)},(_,i)=>(first+i)*100_000);
+  return Array.from({length:Math.max(0,last-first+1)},(_,i)=>(first+i)*5_000);
 }
 export function targetStats(total:number, now:Date, dailyGoal:number) {
   const end = new Date(2027,11,31), today = new Date(now.getFullYear(),now.getMonth(),now.getDate());
