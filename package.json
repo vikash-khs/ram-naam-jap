@@ -39,5 +39,8 @@
     "testMatch": [
       "**/src/**/*.test.ts"
     ]
+  },
+  "overrides": {
+    "@babel/code-frame": "7.29.7"
   }
 }
