@@ -168,7 +168,30 @@ function AppShell(){
     try{
       const raw=await FileSystem.readAsStringAsync(r.assets[0].uri),parsed=JSON.parse(raw);
       if(typeof parsed.totalJap!=="number"||!parsed.days)throw Error();
-      setData({...initialData(dayKey(new Date())),...parsed});
+      const base=initialData(dayKey(new Date()));
+      const legacyTodayJap=typeof parsed.todayJap==="number"
+        ? parsed.todayJap
+        : Math.max(0,Number(parsed.malas||0)*MALA+Number(parsed.count||0));
+      const migratedDays=Object.fromEntries(Object.entries(parsed.days||{}).map(([key,value])=>{
+        const v=value as any;
+        const jap=typeof v.jap==="number"?v.jap:
+          (typeof v.totalJap==="number"?v.totalJap:Number(v.malas||0)*MALA+Number(v.count||0));
+        return [key,{
+          date:v.date||key,
+          jap,
+          malas:typeof v.malas==="number"?v.malas:Math.floor(jap/MALA),
+          note:typeof v.note==="string"?v.note:"",
+          milestones:Array.isArray(v.milestones)?v.milestones:[]
+        }];
+      }));
+      setData({
+        ...base,
+        ...parsed,
+        todayJap:typeof parsed.todayJap==="number"?parsed.todayJap:legacyTodayJap,
+        beadIndex:typeof parsed.beadIndex==="number"?parsed.beadIndex:Number(parsed.count??legacyTodayJap%MALA),
+        malasToday:typeof parsed.malasToday==="number"?parsed.malasToday:Number(parsed.malas??Math.floor(legacyTodayJap/MALA)),
+        days:migratedDays
+      });
     }catch{Alert.alert("त्रुटि","यह backup file सही नहीं है।");}
   };
   const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:Math.max(100,d.dailyGoal+delta)}));
