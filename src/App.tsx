@@ -157,8 +157,8 @@ function AppShell(){
     const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync();setSession(null);
   };
   const exportData=async()=>{
+    if(!FileSystem.documentDirectory){Alert.alert("त्रुटि","Backup storage उपलब्ध नहीं है।");return;}
     const uri=FileSystem.documentDirectory+"ram-naam-jap-backup.json";
-    if(!uri){Alert.alert("त्रुटि","Backup storage उपलब्ध नहीं है।");return;}
     await FileSystem.writeAsStringAsync(uri,JSON.stringify(data,null,2));
     await Sharing.shareAsync(uri);
   };
@@ -172,7 +172,7 @@ function AppShell(){
     }catch{Alert.alert("त्रुटि","यह backup file सही नहीं है।");}
   };
   const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:Math.max(100,d.dailyGoal+delta)}));
-  const todayMalaValue=data.beadIndex===0&&data.totalJap>0?108:data.beadIndex;
+  const todayMalaValue=data.beadIndex===0&&data.todayJap>0?108:data.beadIndex;
   const todayGoalPct=Math.min(100,data.todayJap/(data.dailyGoal*108)*100);
   const days=Array.from({length:7},(_,i)=>{
     const dt=new Date();dt.setDate(dt.getDate()-6+i);const key=dayKey(dt),rec=data.days[key];
@@ -181,9 +181,11 @@ function AppShell(){
   const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
   const yesterdayJap=data.days[dayKey(yesterday)]?.jap||0;
   const this7=days.reduce((a,x)=>a+x.jap,0);
+  const weekEnd=new Date(clock.getFullYear(),clock.getMonth(),clock.getDate(),23,59,59,999);
+  const weekStart=new Date(weekEnd);weekStart.setDate(weekStart.getDate()-13);weekStart.setHours(0,0,0,0);
+  const previousWeekEnd=new Date(weekEnd);previousWeekEnd.setDate(previousWeekEnd.getDate()-7);
   const previous7=Object.entries(data.days).filter(([key])=>{
-    const d=new Date(key+"T12:00:00"),start=new Date(),end=new Date();
-    start.setDate(start.getDate()-13);end.setDate(end.getDate()-7);return d>=start&&d<=end;
+    const d=new Date(key+"T12:00:00");return d>=weekStart&&d<=previousWeekEnd;
   }).reduce((a,[,v])=>a+v.jap,0);
   const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
   const verses=dohas as {text:string;source:string}[];
@@ -206,14 +208,18 @@ function AppShell(){
     <Pressable onPress={onPress} style={[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line}]}>
       <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
     </Pressable>;
-  const ActivityRing=({label,value,goal,color,unit}:{label:string;value:number;goal:number;color:string;unit:string})=>
-    <View style={[s.activityRing,{borderColor:c.line}]}>
-      <View style={[s.activityArc,{borderColor:color,borderTopColor:color,borderRightColor:color,
-        transform:[{rotate:Math.min(360,Math.max(0,value/Math.max(1,goal)*360))+"deg"}]}]}/>
-      <Text style={[s.activityPct,{color:c.ink}]}>{Math.min(100,Math.round(value/Math.max(1,goal)*100))}%</Text>
+  const ActivityRing=({label,value,goal,color,unit}:{label:string;value:number;goal:number;color:string;unit:string})=>{
+    const progress=Math.min(1,value/Math.max(1,goal));
+    return <View style={s.activityRing}>
+      {Array.from({length:36},(_,i)=>{
+        const angle=(i/36)*Math.PI*2-Math.PI/2,r=62,x=71+Math.cos(angle)*r,y=71+Math.sin(angle)*r;
+        return <View key={i} style={{position:"absolute",left:x-3,top:y-3,width:6,height:6,borderRadius:4,backgroundColor:i<Math.round(progress*36)?color:c.line}}/>;
+      })}
+      <Text style={[s.activityPct,{color:c.ink}]}>{Math.min(100,Math.round(progress*100))}%</Text>
       <Text style={[s.activityLabel,{color:c.muted}]}>{label}</Text>
       <Text style={[s.activityValue,{color:c.ink}]}>{en(value)} {unit}</Text>
     </View>;
+  };
   const navItems=[
     {key:"साधना",symbol:"ॐ",label:"साधना"},
     {key:"संकल्प",symbol:"◉",label:"संकल्प"},
@@ -533,7 +539,6 @@ const s=StyleSheet.create({
   ringsCard:{borderRadius:24,borderWidth:1,padding:19,marginBottom:14},
   ringPair:{flexDirection:"row",justifyContent:"space-around",marginBottom:10},
   activityRing:{width:139,height:139,borderRadius:72,borderWidth:8,alignItems:"center",justifyContent:"center",position:"relative"},
-  activityArc:{position:"absolute",width:139,height:139,borderRadius:72,borderWidth:8,opacity:.8},
   activityPct:{fontSize:25,fontWeight:"900"},
   activityLabel:{fontSize:11,fontWeight:"800",marginTop:2},
   activityValue:{fontSize:10,marginTop:2},
