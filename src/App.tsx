@@ -173,10 +173,14 @@ function AppShell(){
           if(info.exists){saved++;continue;}
         }
         const destination=directory+photo.fileName;
-        const result=await FileSystem.downloadAsync(photo.url,destination);
-        if(result.status>=200&&result.status<300){
-          setData(d=>({...d,maharajPhotoUris:{...(d.maharajPhotoUris||{}),[photo.id]:destination}}));
-          saved++;
+        try{
+          const result=await FileSystem.downloadAsync(photo.url,destination);
+          if(result.status>=200&&result.status<300){
+            setData(d=>({...d,maharajPhotoUris:{...(d.maharajPhotoUris||{}),[photo.id]:destination}}));
+            saved++;
+          }
+        }catch{
+          // Keep going; another image may still be available.
         }
       }
       Alert.alert("चित्र सेव हो गए 🙏",saved+" चित्र फ़ोन में सेव हैं और अगली बार ऑफलाइन भी खुलेंगे।");
