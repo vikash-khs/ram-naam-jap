@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ram Naam Jap",
     "slug": "ram-naam-jap",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -17,7 +17,7 @@
     ],
     "android": {
       "package": "com.ramnaamsadhana.jap",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "VIBRATE",
         "WAKE_LOCK",
