@@ -1,0 +1,52 @@
+import {beforeEach,describe,expect,it,jest} from "@jest/globals";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {initialData,loadData,saveData,clearData} from "./storage";
+
+jest.mock("@react-native-async-storage/async-storage",()=>({
+  __esModule:true,
+  default:{
+    getItem:jest.fn(async(_key:string)=>null as string|null),
+    setItem:jest.fn(async(_key:string,_value:string)=>undefined),
+    removeItem:jest.fn(async(_key:string)=>undefined)
+  }
+}));
+const store=AsyncStorage as unknown as {getItem:jest.Mock;setItem:jest.Mock;removeItem:jest.Mock};
+beforeEach(()=>{jest.clearAllMocks();store.getItem.mockResolvedValue(null);});
+
+describe("account-scoped local storage",()=>{
+  it("loads unclaimed legacy data into the first account",async()=>{
+    const legacy=initialData("2026-12-04");legacy.totalJap=108;
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?JSON.stringify(legacy):null);
+    expect((await loadData(initialData("2026-12-04"),"user-a")).totalJap).toBe(108);
+  });
+  it("does not expose another account's legacy record",async()=>{
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1-owner-uid"?"user-a":null);
+    expect((await loadData(initialData("2026-12-04"),"user-b")).totalJap).toBe(0);
+  });
+  it("repairs malformed JSON to safe defaults",async()=>{
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?"{invalid":null);
+    const loaded=await loadData(initialData("2026-12-04"),"user-a");
+    expect(loaded.totalJap).toBe(0);
+    expect(loaded.beadIndex).toBe(0);
+  });
+  it("normalizes unsafe counts and malformed arrays",async()=>{
+    const invalid={...initialData("2026-12-04"),totalJap:-12,beadIndex:108,dailyGoal:0,sessions:"bad",milestoneDates:"bad"};
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?JSON.stringify(invalid):null);
+    const loaded=await loadData(initialData("2026-12-04"),"user-a");
+    expect(loaded.totalJap).toBe(0);
+    expect(loaded.beadIndex).toBe(107);
+    expect(loaded.dailyGoal).toBeGreaterThan(0);
+    expect(loaded.sessions).toEqual([]);
+    expect(loaded.milestoneDates).toEqual([]);
+  });
+  it("does not write signed-out data after an account has claimed the device",async()=>{
+    store.getItem.mockResolvedValue("user-a");
+    await saveData(initialData("2026-12-04"));
+    expect(store.setItem).not.toHaveBeenCalled();
+  });
+  it("clears only the requested account's local key",async()=>{
+    store.getItem.mockResolvedValue("user-a");
+    await clearData("user-b");
+    expect(store.removeItem).toHaveBeenCalledWith("ram-naam-jap-v1:user-b");
+  });
+});
