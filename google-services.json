@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "170892743903",
+    "project_id": "ramnaam-sadhna",
+    "storage_bucket": "ramnaam-sadhna.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:170892743903:android:1a235a4c89ccbb222dc56a",
+        "android_client_info": {
+          "package_name": "com.ramnaamsadhana.jap"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "170892743903-0sq3angev5vp9oh2tauftk6a605sia15.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDH9Paju-WPniQJciSeKmYOJkeetF3uKlQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "170892743903-0sq3angev5vp9oh2tauftk6a605sia15.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
