@@ -39,6 +39,20 @@ describe("account-scoped local storage",()=>{
     expect(loaded.sessions).toEqual([]);
     expect(loaded.milestoneDates).toEqual([]);
   });
+
+  it("clamps the saved bead index to the selected mala size",async()=>{
+    const invalid={...initialData("2026-12-04"),malaSize:27 as const,beadIndex:107};
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?JSON.stringify(invalid):null);
+    const loaded=await loadData(initialData("2026-12-04"),"user-a");
+    expect(loaded.malaSize).toBe(27);
+    expect(loaded.beadIndex).toBe(26);
+  });
+  it("keeps existing profiles out of first-run onboarding",async()=>{
+    const existing={...initialData("2026-12-04"),totalJap:0};
+    delete (existing as Partial<typeof existing>).onboardingComplete;
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?JSON.stringify(existing):null);
+    expect((await loadData(initialData("2026-12-04"),"user-a")).onboardingComplete).toBe(true);
+  });
   it("does not write signed-out data after an account has claimed the device",async()=>{
     store.getItem.mockResolvedValue("user-a");
     await saveData(initialData("2026-12-04"));
