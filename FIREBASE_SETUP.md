@@ -56,3 +56,22 @@ The workflow reads these variables at Android bundle time. Until these values ex
 - Account deletion requires a fresh Google confirmation, deletes this app's Firestore profile/state/days/sessions, then deletes the Firebase Authentication user and this phone's account-specific local copy.
 
 No Google password, OAuth client secret, or service-account private key belongs in the app or repository.
+
+
+## 6. Public account deletion and privacy pages
+
+Google Play requires both an in-app account deletion action and an external web resource where users can initiate deletion. This repository includes Firebase Hosting pages:
+
+- `https://<FIREBASE_PROJECT_ID>.web.app/account-deletion.html`
+- `https://<FIREBASE_PROJECT_ID>.web.app/privacy.html`
+
+After your Firebase project exists, enable Hosting and Google as a sign-in provider, add the Hosting domain (for example `<project-id>.web.app`) under Authentication → Settings → Authorized domains, then deploy:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase use --add
+firebase deploy --only firestore:rules,hosting
+```
+
+Enter the resulting account-deletion URL in Play Console → App content → Account deletion, and the privacy-policy URL in the Store listing / App content fields. The web page uses Firebase Hosting's automatic configuration and Google popup sign-in. It re-confirms the user's identity before deleting their Firestore profile, daily records, sessions, current state and Firebase Authentication account. A content-free deletion marker lets other devices remove their cached local data when they next reconnect.

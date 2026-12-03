@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Delete your RamNaam Sadhana account</title>
+<meta name="description" content="Request permanent deletion of your RamNaam Sadhana account and associated cloud data.">
+<style>
+:root{color-scheme:dark;--bg:#10172c;--panel:#20264a;--gold:#f6c879;--ink:#fff8ed;--muted:#c7c4d0;--red:#f08c82}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(circle at top,#3c315e,#10172c 65%);font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink);display:grid;place-items:center;padding:24px}
+main{width:min(100%,560px);background:#ffffff0d;border:1px solid #f6c87955;border-radius:26px;padding:28px;box-shadow:0 24px 80px #0006}
+.mark{width:54px;height:54px;border:1px solid var(--gold);border-radius:18px;display:grid;place-items:center;color:var(--gold);font-size:30px;margin-bottom:16px}
+h1{font-size:26px;margin:0 0 8px}p,li{line-height:1.65;color:var(--muted)}strong{color:var(--ink)}.account{display:none;padding:14px;border:1px solid #ffffff22;border-radius:14px;margin:18px 0}
+button{width:100%;border:0;border-radius:14px;padding:15px 18px;font-size:15px;font-weight:800;cursor:pointer;margin-top:12px}
+.signin{background:#fff;color:#252a34}.delete{background:#a82e3f;color:#fff}.delete:disabled{opacity:.45;cursor:not-allowed}
+.status{font-size:13px;min-height:20px;margin-top:12px;color:var(--gold)}small{color:#aaa7b6}a{color:var(--gold)}
+</style>
+<script src="/__/firebase/8.10.1/firebase-app.js"></script>
+<script src="/__/firebase/8.10.1/firebase-auth.js"></script>
+<script src="/__/firebase/8.10.1/firebase-firestore.js"></script>
+<script src="/__/firebase/init.js"></script>
+</head>
+<body>
+<main>
+  <div class="mark">ॐ</div>
+  <h1>Delete your RamNaam Sadhana account</h1>
+  <p>This page permanently deletes the Firebase account used by RamNaam Sadhana and the app's cloud records associated with it.</p>
+  <ul>
+    <li>Google-linked app profile (name, email and profile image URL).</li>
+    <li>Total jap state, mala count, goals and progress.</li>
+    <li>Daily jap history, meditation session history and saved notes.</li>
+    <li>The RamNaam Sadhana Firebase Authentication account.</li>
+  </ul>
+  <p><strong>Device-only gallery/photo files</strong> are stored locally and are not uploaded. If the app is offline on another device, it clears that device's cached copy when it next connects and detects the deletion marker. Keep the app installed and open it online once after deletion.</p>
+  <button class="signin" id="signin">Continue with Google</button>
+  <section class="account" id="account">
+    <strong>Signed in as</strong>
+    <div id="email"></div>
+    <p>Confirm permanent deletion for this Google account. This action cannot be undone.</p>
+    <button class="delete" id="delete" disabled>Delete account and cloud data</button>
+  </section>
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+  <small>Need help? Use the support contact shown on the app's Google Play listing. <a href="/privacy.html">Privacy policy</a></small>
+</main>
+<script>
+(function(){
+  const status=document.getElementById("status");
+  const signInButton=document.getElementById("signin");
+  const account=document.getElementById("account");
+  const email=document.getElementById("email");
+  const deleteButton=document.getElementById("delete");
+  const provider=new firebase.auth.GoogleAuthProvider();
+  provider.addScope("email");
+  const auth=firebase.auth();
+  const db=firebase.firestore();
+
+  function setStatus(message,isError){
+    status.textContent=message;
+    status.style.color=isError?"#ffc1b8":"#f6c879";
+  }
+  auth.onAuthStateChanged(user=>{
+    if(user){
+      account.style.display="block";
+      email.textContent=user.email||"Google account";
+      signInButton.textContent="Use a different Google account";
+      deleteButton.disabled=false;
+    }else{
+      account.style.display="none";
+      email.textContent="";
+      deleteButton.disabled=true;
+    }
+  });
+
+  signInButton.addEventListener("click",async()=>{
+    setStatus("Opening Google sign-in…",false);
+    signInButton.disabled=true;
+    try{
+      const result=await auth.signInWithPopup(provider);
+      email.textContent=result.user.email||"Google account";
+      setStatus("Google account verified. Review the deletion details before continuing.",false);
+    }catch(error){
+      setStatus(error.message||"Google sign-in failed. Please try again.",true);
+    }finally{signInButton.disabled=false;}
+  });
+
+  async function deleteCollection(uid,name){
+    const ref=db.collection("users").doc(uid).collection(name);
+    while(true){
+      const page=await ref.limit(400).get();
+      if(page.empty)break;
+      const batch=db.batch();
+      page.docs.forEach(item=>batch.delete(item.ref));
+      await batch.commit();
+      if(page.size<400)break;
+    }
+  }
+
+  deleteButton.addEventListener("click",async()=>{
+    const user=auth.currentUser;
+    if(!user)return;
+    if(!window.confirm("Permanently delete the RamNaam Sadhana account for "+(user.email||"this Google account")+" and all associated cloud data?"))return;
+    deleteButton.disabled=true;
+    setStatus("Re-confirming your Google identity…",false);
+    try{
+      await user.reauthenticateWithPopup(provider);
+      setStatus("Deleting your cloud records…",false);
+      await deleteCollection(user.uid,"days");
+      await deleteCollection(user.uid,"sessions");
+      await db.collection("users").doc(user.uid).collection("state").doc("current").delete();
+      await db.collection("users").doc(user.uid).delete();
+      // Content-free marker tells other signed-in app installations to clear
+      // their cached local jap history when they next reconnect.
+      await db.collection("accountDeletionTombstones").doc(user.uid).set({
+        deletedAt:firebase.firestore.FieldValue.serverTimestamp()
+      });
+      await user.delete();
+      await auth.signOut();
+      setStatus("Your RamNaam Sadhana account and cloud data have been deleted.",false);
+      account.style.display="none";
+      signInButton.textContent="Continue with Google";
+    }catch(error){
+      setStatus(error.message||"Deletion failed. No success was reported; sign in and retry.",true);
+      deleteButton.disabled=false;
+    }
+  });
+})();
+</script>
+</body>
+</html>

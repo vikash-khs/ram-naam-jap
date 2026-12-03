@@ -19,7 +19,7 @@ import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./co
 import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
-import {loadCloudData, syncCloudData, deleteCloudData} from "./services/cloudSync";
+import {loadCloudData, syncCloudData, deleteCloudData, hasAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
 import {clearData} from "./core/storage";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
@@ -70,6 +70,8 @@ function AppShell(){
   const [syncNote,setSyncNote]=useState("");
   const [cloudBaselineUid,setCloudBaselineUid]=useState<string|null>(null);
   const [syncRetryKey,setSyncRetryKey]=useState(0);
+  const deletingAccountRef=useRef(false);
+  const remoteDeletionRef=useRef(false);
   const network=useNetInfo();
   const online=network.isConnected===true&&network.isInternetReachable!==false;
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
@@ -123,15 +125,56 @@ function AppShell(){
   useEffect(()=>{
     if(!auth){setAuthReady(true);return;}
     return onAuthStateChanged(auth,user=>{
-      setAuthUser(user);
-      setAuthReady(true);
-      if(!user){setDataOwnerUid(null);setCloudBaselineUid(null);}
+      if(!user){
+        setAuthUser(null);
+        setDataOwnerUid(null);
+        setCloudBaselineUid(null);
+        setAuthReady(true);
+        return;
+      }
+      setAuthReady(false);
+      void (async()=>{
+        // If this Google account was deleted on another device, discard its
+        // cached jap data before allowing the home screen to render.
+        if(await hasAccountDeletionMarker(user.uid)){
+          await clearData(user.uid);
+          await clearAccountDeletionMarker(user.uid);
+          setData(initialData(dayKey(new Date())));
+        }
+        setAuthUser(user);
+        setAuthReady(true);
+      })().catch(()=>{
+        // If the marker check is temporarily offline, the signed-in UID still
+        // gates the cache. The realtime marker listener retries after reconnect.
+        setAuthUser(user);
+        setAuthReady(true);
+      });
     });
   },[]);
+  useEffect(()=>{
+    if(!authUser||!authReady)return;
+    return watchAccountDeletion(authUser.uid,()=>{
+      if(deletingAccountRef.current||remoteDeletionRef.current)return;
+      remoteDeletionRef.current=true;
+      void (async()=>{
+        try{
+          await clearData(authUser.uid);
+          setData(initialData(dayKey(new Date())));
+          setDataOwnerUid(null);
+          setCloudBaselineUid(null);
+          await signOutFromGoogle();
+          Alert.alert("खाता हटाया गया","यह Google खाता दूसरे डिवाइस से हटाया गया है। इस फ़ोन का ऑफलाइन जाप डेटा भी मिटा दिया गया।");
+        }catch{
+          setSyncStatus("pending");
+          setSyncNote("खाता हटाया गया है। इस फ़ोन का स्थानीय डेटा साफ करने के लिए पुनः खोलें।");
+        }finally{remoteDeletionRef.current=false;}
+      })();
+    });
+  },[authUser?.uid,authReady]);
   // First Google login claims the old unowned local history. Later logins load
   // only that UID's local copy, then merge it with the same UID's Firestore data.
   useEffect(()=>{
-    if(!ready||!authUser)return;
+    if(!ready||!authReady||!authUser)return;
     let cancelled=false;
     const uid=authUser.uid;
     setDataOwnerUid(null);
@@ -170,7 +213,7 @@ function AppShell(){
       }
     });
     return()=>{cancelled=true;};
-  },[ready,authUser?.uid,online,syncRetryKey]);
+  },[ready,authReady,authUser?.uid,online,syncRetryKey]);
   // Save locally at once, and debounce cloud writes after the account's initial merge.
   useEffect(()=>{
     if(ready&&(!authUser||dataOwnerUid===authUser.uid))void saveData(data,authUser?.uid);
@@ -229,6 +272,7 @@ function AppShell(){
       [
         {text:"रद्द करें",style:"cancel"},
         {text:"स्थायी रूप से हटाएँ",style:"destructive",onPress:()=>{void (async()=>{
+          deletingAccountRef.current=true;
           try{
             // Fresh Google authentication happens before deleting any user data.
             await reauthenticateWithGoogle(authUser);
@@ -237,8 +281,9 @@ function AppShell(){
             await clearData(authUser.uid);
             setData(initialData(dayKey(new Date())));
             setDataOwnerUid(null);
-            Alert.alert("खाता हटा दिया गया","आपका Google खाता इस ऐप से हटाया गया और उससे जुड़ा ऐप डेटा मिटा दिया गया है।");
+            Alert.alert("खाता हटा दिया गया","आपका Google खाता, Cloud Data और इस फ़ोन की स्थानीय कॉपी हटा दी गई है।");
           }catch(error){
+            deletingAccountRef.current=false;
             Alert.alert("खाता नहीं हटाया गया",error instanceof Error?error.message:"पुनः साइन इन करके फिर प्रयास करें।");
           }
         })();}}

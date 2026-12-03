@@ -4,7 +4,6 @@ import {
   GoogleAuthProvider,
   deleteUser,
   getAuth,
-  getReactNativePersistence,
   initializeAuth,
   reauthenticateWithCredential,
   signInWithCredential,
@@ -12,6 +11,8 @@ import {
   type User
 } from "firebase/auth";
 import {getFirestore} from "firebase/firestore";
+// @ts-ignore Firebase exposes this only from its React Native runtime entry point; shared .d.ts omits it.
+import {getReactNativePersistence} from "firebase/auth";
 import {
   GoogleOneTapSignIn,
   isNoSavedCredentialFoundResponse,

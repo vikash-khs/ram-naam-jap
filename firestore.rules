@@ -4,12 +4,39 @@ service cloud.firestore {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
+
+    // Each authenticated account can access only its own personal sadhana data.
     match /users/{uid} {
       allow read, create, update, delete: if isOwner(uid);
       match /{document=**} {
         allow read, create, update, delete: if isOwner(uid);
       }
     }
+
+    // The marker contains no personal data. A document-get lets another device
+    // detect external deletion and erase its offline cache. Listing is forbidden.
+    match /accountDeletionTombstones/{uid} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(["deletedAt"])
+        && request.resource.data.deletedAt is timestamp;
+      allow update: if false;
+      allow delete: if isOwner(uid);
+    }
+
+    match /accountDeletionTombstones/{uid} {
+      // No personal information is stored in this marker. It allows a deleted
+      // account's other devices to detect deletion and clear their local cache.
+      allow get: if true;
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(["deletedAt"])
+        && request.resource.data.deletedAt is timestamp;
+      allow update: if false;
+      allow delete: if isOwner(uid);
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,7 +1,7 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
-  collection,deleteDoc,doc,getDoc,getDocs,limit,query,serverTimestamp,setDoc,writeBatch,
-  type DocumentData, type DocumentReference
+  collection,deleteDoc,doc,getDoc,getDocs,limit,onSnapshot,query,serverTimestamp,setDoc,writeBatch,
+  type DocumentData, type DocumentReference, type Unsubscribe
 } from "firebase/firestore";
 import type {AppData,DayRecord,Session} from "../core/storage";
 import {db} from "./firebase";
@@ -64,6 +64,23 @@ export async function syncCloudData(uid:string,user:{displayName:string|null;ema
   } satisfies Manifest));
 }
 
+const deletionMarkerRef=(uid:string)=>doc(requireDb(),"accountDeletionTombstones",uid);
+
+/** Publicly readable, content-free deletion marker lets other signed-in devices clear offline caches. */
+export async function hasAccountDeletionMarker(uid:string):Promise<boolean>{
+  return (await getDoc(deletionMarkerRef(uid))).exists();
+}
+
+export async function clearAccountDeletionMarker(uid:string):Promise<void>{
+  await deleteDoc(deletionMarkerRef(uid));
+}
+
+export function watchAccountDeletion(uid:string,onDeleted:()=>void):Unsubscribe{
+  return onSnapshot(deletionMarkerRef(uid),snapshot=>{
+    if(snapshot.exists())onDeleted();
+  });
+}
+
 async function deleteCollectionDocuments(uid:string,name:"days"|"sessions"):Promise<void>{
   const firestore=requireDb();
   const target=collection(firestore,"users",uid,name);
@@ -84,5 +101,8 @@ export async function deleteCloudData(uid:string):Promise<void>{
   await deleteCollectionDocuments(uid,"sessions");
   await deleteDoc(doc(firestore,"users",uid,"state","current"));
   await deleteDoc(doc(firestore,"users",uid));
+  // Written while the authenticated session is still valid. Other devices
+  // listen to this content-free marker and immediately erase their local cache.
+  await setDoc(deletionMarkerRef(uid),{deletedAt:serverTimestamp()});
   await AsyncStorage.removeItem(manifestKey(uid));
 }
