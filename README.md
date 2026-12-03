@@ -25,7 +25,7 @@ The release APK embeds the JavaScript bundle; no Metro server, ChatGPT app, Expo
 - One-crore goal through 31 December 2027 with projection, required daily jap and mala count.
 - Meditation durations: 12, 24, 48, 60, 120, 240 and 360 minutes, timestamp-based pause/resume/stop, scheduled local notification and session history.
 - Jap and Dhyan rings, seven-day charts, daily notes, doha-of-the-mala, personal Hanuman Ji photo selection, and JSON backup/restore.
-- Offline local persistence; no analytics, advertising SDK, paid API, cloud database or mandatory account.
+- Offline-first local persistence with Google sign-in, per-account Firebase Authentication and private Firestore backup. Jap remains usable locally after sign-in when connectivity is unavailable; failed cloud writes are retried when connectivity returns.
 
 ## Source notes
 
@@ -45,6 +45,10 @@ npx expo prebuild --platform android
 ## Known limitations
 
 This is a personal devotional prototype and still needs testing on a physical phone. Meditation completion uses scheduled Android notifications, not a dedicated foreground service; Android battery policies can defer alerts. Health Connect writing is not included. The photo gallery requires an initial internet connection to download its CC0 images; once cached, those local copies can be viewed offline. Exact verse spelling may vary between printed editions; source labels are included for comparison.
+
+## Account, privacy and backups
+
+Google sign-in is currently required to enter the app. On first sign-in, unclaimed local jap history is migrated into that account and future local data is namespaced by Firebase UID. Cloud sync uses Firestore user-owned paths; local storage remains the immediate source of truth while offline. Users can export/import a JSON backup from the More tab and can request permanent account deletion in-app. Public privacy and account-deletion pages are maintained under `public/` and must be deployed to Firebase Hosting before they are used in a Play Store listing.
 
 ## Local data
 
