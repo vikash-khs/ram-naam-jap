@@ -34,17 +34,9 @@ The checked-in rules allow each authenticated Firebase UID to read/write only `u
 
 For local builds, copy `.env.example` to `.env.local` and fill in the values.
 
-For GitHub Actions, add these under Repository → Settings → Secrets and variables → Actions → Variables:
+The production client configuration is read from `.env.production` in the repository root. These values are Firebase client configuration and a Google OAuth Web client ID; they are embedded in the app bundle and are not server credentials. Expo CLI loads `.env.production` during production bundle generation. Keep service-account JSON files, OAuth client secrets, and private keys out of this repository.
 
-- `EXPO_PUBLIC_FIREBASE_API_KEY`
-- `EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN`
-- `EXPO_PUBLIC_FIREBASE_PROJECT_ID`
-- `EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET`
-- `EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID`
-- `EXPO_PUBLIC_FIREBASE_APP_ID`
-- `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`
-
-The workflow reads these variables at Android bundle time. Until these values exist, the app intentionally shows a setup-required screen instead of pretending Google sign-in is configured.
+For local development, copy `.env.production` to `.env.local` (or copy `.env.example` and fill in the same values). Do not commit `.env.local`. The GitHub Actions workflow validates `.env.production` before building.
 
 ## 5. Local history, account separation, and deletion
 
