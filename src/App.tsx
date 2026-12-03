@@ -19,6 +19,7 @@ import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./co
 import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
+import {googleAuthErrorMessage} from "./core/googleAuthMessages";
 import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
 import {clearData} from "./core/storage";
 import {onAuthStateChanged, type User} from "firebase/auth";
@@ -278,7 +279,7 @@ function AppShell(){
     if(!firebaseConfigured){setAuthError("Firebase project details अभी जोड़े नहीं गए हैं। FIREBASE_SETUP.md के चरण पूरे करें।");return;}
     setSignInBusy(true);
     try{await signInWithGoogle();}
-    catch(error){setAuthError(error instanceof Error?error.message:"Google sign-in पूरा नहीं हो सका।");}
+    catch(error){setAuthError(googleAuthErrorMessage(error));}
     finally{setSignInBusy(false);}
   };
   const handleGoogleSignOut=async()=>{
@@ -512,11 +513,11 @@ function AppShell(){
       {!!sub&&<Text style={[s.sectionSub,{color:c.muted}]}>{sub}</Text>}
     </View>;
   const Button=({label,onPress,small=false,quiet=false}: {label:string;onPress:()=>void;small?:boolean;quiet?:boolean})=>
-    <Pressable onPress={onPress} style={[s.button,small&&s.buttonSmall,quiet&&{backgroundColor:c.soft}]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[s.button,small&&s.buttonSmall,quiet&&{backgroundColor:c.soft}]}>
       <Text style={[s.buttonText,{color:quiet?c.ink:"#201B42"},small&&{fontSize:13}]}>{label}</Text>
     </Pressable>;
   const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
-    <Pressable onPress={onPress} style={[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line}]}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line}]}>
       <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
     </Pressable>;
   const ActivityRing=({label,value,goal,color,unit}:{label:string;value:number;goal:number;color:string;unit:string})=>{
@@ -553,7 +554,7 @@ function AppShell(){
           <Text style={s.authWelcome}>अपनी साधना सुरक्षित रखें</Text>
           <Text style={s.authCopy}>अपने Google खाते से जुड़ें। आपका जाप इतिहास, माला, ध्यान और प्रगति आपके निजी खाते में बैकअप होंगे।</Text>
           {firebaseConfigured?
-            <Pressable disabled={signInBusy} onPress={handleGoogleLogin} style={[s.googleSignInButton,signInBusy&&{opacity:0.65}]}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:signInBusy,busy:signInBusy}} disabled={signInBusy} onPress={handleGoogleLogin} style={[s.googleSignInButton,signInBusy&&{opacity:0.65}]}>
               <View style={s.googleG}><Text style={{fontSize:20,fontWeight:"900",color:"#4285F4"}}>G</Text></View>
               <Text style={s.googleSignInText}>{signInBusy?"जुड़ रहे हैं…":"Continue with Google"}</Text>
             </Pressable>
@@ -563,7 +564,7 @@ function AppShell(){
               <Text style={s.authCopy}>Firebase Console से प्रोजेक्ट बनाकर build variables जोड़ें। चरण FIREBASE_SETUP.md में हैं।</Text>
             </View>
           }
-          {!!authError&&<Text style={s.authError}>{authError}</Text>}
+          {!!authError&&<Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.authError}>{authError}</Text>}
           <Text style={s.authFootnote}>आपके पुराने इस-फ़ोन वाले जाप पहले Google खाते में सुरक्षित रूप से migrate होंगे।</Text>
         </View>
         <Text style={s.authFooter}>ॐ श्री रामाय नमः  •  जय श्री राम</Text>
@@ -628,7 +629,7 @@ function AppShell(){
                 <View style={s.malaGuruFeatherBarbRight}/>
               </View>
             </Animated.View>
-            <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel="राम नाम जप जोड़ें" onPress={handleJapTap} style={s.malaTap}>
+            <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel={`राम नाम जप जोड़ें। आज की माला में ${todayMalaValue} में से 108 नाम। आज कुल ${data.todayJap} जाप।`} accessibilityHint="एक जाप जोड़ने के लिए दो बार टैप करें।" onPress={handleJapTap} style={s.malaTap}>
               <Text style={s.malaTapHint}>तुलसी माला</Text>
               <Text style={s.malaRam}>राम</Text>
               <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / 108</Text></Text>
@@ -642,8 +643,8 @@ function AppShell(){
             <View style={s.heroDivider}/>
             <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>कुल जाप</Text></View>
           </View>
-          <Pressable onPress={handleJapTap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
-          <Pressable onPress={undo} style={s.undoLink}><Text style={s.undoText}>↶  पिछला जाप वापस लें</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="एक राम नाम जप जोड़ें" onPress={handleJapTap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="पिछला जाप वापस लें" onPress={undo} style={s.undoLink}><Text style={s.undoText}>↶  पिछला जाप वापस लें</Text></Pressable>
         </LinearGradient>
 
         <View style={s.sectionRow}>
@@ -824,7 +825,7 @@ function AppShell(){
       {tab==="अधिक"&&<>
         <SectionTitle children="आपकी निजी साधना" sub="नोट्स • स्मृतियाँ • प्राथमिकताएँ"/>
         <Card><SectionTitle children="आज का मनन" sub="अपने विचार लिखें — अपने लिए"/>
-          <TextInput multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
+          <TextInput accessibilityLabel="आज का मनन, निजी नोट" multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
             placeholder="आज मन में क्या चल रहा है? किस बात के लिए कृतज्ञ हैं?" placeholderTextColor={c.muted}
             style={[s.noteInput,{color:c.ink,borderColor:c.line,backgroundColor:c.surface2}]}/>
           <Text style={[s.helperText,{color:c.muted}]}>आपके नोट अपने आप इसी फ़ोन में सेव होते हैं।</Text>
@@ -840,7 +841,7 @@ function AppShell(){
           <View style={s.settingRow}><Button label="− 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Text style={[s.settingValue,{color:c.ink}]}>{data.dhyanGoal} मिनट</Text><Button label="+ 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View>
           <Text style={[s.settingLabel,{color:c.ink}]}>रंग रूप</Text>
           <View style={s.chipsRow}>{(["system","light","dark"] as const).map(v=><Chip key={v} label={v==="system"?"Auto":v==="light"?"Light":"Dark"} active={data.theme===v} onPress={()=>setData(d=>({...d,theme:v}))}/>)}</View>
-          <Pressable onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel="स्पर्श कंपन" accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>हनुमान जी का चित्र</Text>
           {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:24,color:c.gold}}>ॐ</Text><Text style={{color:c.muted,fontSize:12}}>अपना प्रिय चित्र चुनें</Text></View>}
@@ -868,7 +869,7 @@ function AppShell(){
             <View style={{flex:1}}><Button label="Sync now" onPress={retryCloudSync}/></View>
             <View style={{flex:1}}><Button label="Sign out" quiet onPress={handleGoogleSignOut}/></View>
           </View>
-          <Pressable onPress={handleDeleteAccount} style={s.deleteAccountButton}>
+          <Pressable accessibilityRole="button" accessibilityLabel="खाता और Cloud Data स्थायी रूप से हटाएँ" onPress={handleDeleteAccount} style={s.deleteAccountButton}>
             <Text style={s.deleteAccountText}>खाता और Cloud Data स्थायी रूप से हटाएँ</Text>
           </Pressable>
           <Text style={[s.helperText,{color:c.muted}]}>आपके डेटा पर केवल आपका Firebase UID access कर सकता है। डिवाइस-विशिष्ट फोटो और डाउनलोडेड चित्र Cloud पर नहीं भेजे जाते।</Text>
@@ -879,7 +880,7 @@ function AppShell(){
     <View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
       {navItems.map(item=>{
         const active=tab===item.key;
-        return <Pressable key={item.key} onPress={()=>selectTab(item.key)} style={s.navItem}>
+        return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:active}} onPress={()=>selectTab(item.key)} style={s.navItem}>
           <View style={[s.navIconWrap,active&&{backgroundColor:dark?"#32324E":"#F5E8D8"}]}>
             <Text style={[s.navSymbol,{color:active?c.gold:c.muted}]}>{item.symbol}</Text>
           </View>
