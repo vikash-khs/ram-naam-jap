@@ -9,11 +9,18 @@ import {db} from "./firebase";
 const manifestKey=(uid:string)=>`ram-naam-cloud-manifest-v1:${uid}`;
 type Manifest={days:string[];sessions:string[]};
 type WriteOperation={ref:DocumentReference<DocumentData>;data:DocumentData};
+// Serialize cloud writes per account. Debounced UI writes may otherwise race one another.
+const writeQueues=new Map<string,Promise<void>>();
+type SadhanaUser={displayName:string|null;email:string|null;photoURL:string|null};
 
 function requireDb(){if(!db)throw new Error("Firebase is not configured yet.");return db;}
 async function getManifest(uid:string):Promise<Manifest>{
-  try{const raw=await AsyncStorage.getItem(manifestKey(uid));return raw?JSON.parse(raw) as Manifest:{days:[],sessions:[]};}
-  catch{return {days:[],sessions:[]};}
+  try{
+    const raw=await AsyncStorage.getItem(manifestKey(uid));
+    if(!raw)return {days:[],sessions:[]};
+    const parsed=JSON.parse(raw) as Partial<Manifest>;
+    return {days:Array.isArray(parsed.days)?parsed.days.filter(x=>typeof x==="string"):[],sessions:Array.isArray(parsed.sessions)?parsed.sessions.filter(x=>typeof x==="string"):[]};
+  }catch{return {days:[],sessions:[]};}
 }
 
 export async function loadCloudData(uid:string):Promise<AppData|null>{
@@ -33,7 +40,7 @@ export async function loadCloudData(uid:string):Promise<AppData|null>{
   return {...state,days,sessions,photo:null,maharajPhotoUris:{}} as AppData;
 }
 
-export async function syncCloudData(uid:string,user:{displayName:string|null;email:string|null;photoURL:string|null},data:AppData):Promise<void>{
+async function performCloudSync(uid:string,user:SadhanaUser,data:AppData):Promise<void>{
   const firestore=requireDb();
   const manifest=await getManifest(uid);
   const {days,sessions,photo,maharajPhotoUris,...state}=data;
@@ -62,6 +69,15 @@ export async function syncCloudData(uid:string,user:{displayName:string|null;ema
     days:[...new Set([...manifest.days,...Object.keys(days||{})])],
     sessions:[...new Set([...manifest.sessions,...(sessions||[]).map(session=>session.id)])]
   } satisfies Manifest));
+}
+
+/** Queue writes by UID so an older snapshot cannot finish after and overwrite a newer snapshot. */
+export function syncCloudData(uid:string,user:SadhanaUser,data:AppData):Promise<void>{
+  const previous=writeQueues.get(uid)||Promise.resolve();
+  const next=previous.catch(()=>undefined).then(()=>performCloudSync(uid,user,data));
+  writeQueues.set(uid,next);
+  void next.finally(()=>{if(writeQueues.get(uid)===next)writeQueues.delete(uid);}).catch(()=>undefined);
+  return next;
 }
 
 const deletionMarkerRef=(uid:string)=>doc(requireDb(),"accountDeletionTombstones",uid);
