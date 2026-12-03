@@ -14,6 +14,32 @@ export const initialData=(date:string):AppData=>({
   totalJap:0,todayKey:date,todayJap:0,beadIndex:0,malasToday:0,streak:0,lastActive:"",
   dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]
 });
+function normalizeData(value:unknown,fallback:AppData):AppData{
+  if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
+  const raw=value as Partial<AppData>;
+  const number=(v:unknown,otherwise:number)=>typeof v==="number"&&Number.isFinite(v)?Math.max(0,Math.floor(v)):otherwise;
+  const theme=raw.theme==="light"||raw.theme==="dark"||raw.theme==="system"?raw.theme:fallback.theme;
+  return {
+    ...fallback,...raw,
+    totalJap:number(raw.totalJap,fallback.totalJap),
+    todayJap:number(raw.todayJap,fallback.todayJap),
+    beadIndex:Math.min(107,number(raw.beadIndex,fallback.beadIndex)),
+    malasToday:number(raw.malasToday,fallback.malasToday),
+    streak:number(raw.streak,fallback.streak),
+    dailyGoal:Math.max(1,number(raw.dailyGoal,fallback.dailyGoal)),
+    dhyanGoal:Math.max(5,number(raw.dhyanGoal,fallback.dhyanGoal)),
+    theme,
+    vibration:typeof raw.vibration==="boolean"?raw.vibration:fallback.vibration,
+    note:typeof raw.note==="string"?raw.note:fallback.note,
+    days:raw.days&&typeof raw.days==="object"&&!Array.isArray(raw.days)?raw.days:fallback.days,
+    sessions:Array.isArray(raw.sessions)?raw.sessions.filter(item=>item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.start==="number"&&typeof item.end==="number"&&typeof item.minutes==="number"):fallback.sessions,
+    photo:typeof raw.photo==="string"?raw.photo:null,
+    maharajPhotoUris:raw.maharajPhotoUris&&typeof raw.maharajPhotoUris==="object"?raw.maharajPhotoUris:{},
+    dohaIndex:number(raw.dohaIndex,fallback.dohaIndex),
+    milestoneDates:Array.isArray(raw.milestoneDates)?raw.milestoneDates.filter(x=>typeof x==="string"):[],
+    milestoneHistory:Array.isArray(raw.milestoneHistory)?raw.milestoneHistory.filter(x=>x&&typeof x.total==="number"&&typeof x.date==="string"):[]
+  };
+}
 
 /**
  * Before the first account signs in, load the legacy local copy.
@@ -25,11 +51,11 @@ export async function loadData(fallback:AppData,uid?:string):Promise<AppData>{
     if(uid){
       const key=owner===uid?userKey(uid):owner===null?KEY:userKey(uid);
       const raw=await AsyncStorage.getItem(key);
-      return raw?({...fallback,...JSON.parse(raw)} as AppData):fallback;
+      return raw?normalizeData(JSON.parse(raw),fallback):fallback;
     }
     if(owner!==null)return fallback;
     const raw=await AsyncStorage.getItem(KEY);
-    return raw?({...fallback,...JSON.parse(raw)} as AppData):fallback;
+    return raw?normalizeData(JSON.parse(raw),fallback):fallback;
   }catch{return fallback}
 }
 
