@@ -379,27 +379,35 @@ function AppShell(){
           </View>
           <Text style={s.heroInstruction}>एकाग्र मन से नाम का स्मरण करें</Text>
           <View style={s.malaWrap}>
-            <LottieView source={require("./assets/animations/ram-aura.json")} autoPlay loop speed={0.72} style={s.malaAuraLottie}/>
             <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
-              <View style={s.malaHalo}/><View style={s.malaHaloInner}/>
               {Array.from({length:108},(_,i)=>{
-                const angle=(i/108)*Math.PI*2-Math.PI/2,r=112,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
+                // Leave a small top gap for the separate guru bead.
+                const angle=(-80+i*(340/108))*Math.PI/180;
+                const r=107,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
                 const active=i<todayMalaValue;
                 const lastBead=active&&i===todayMalaValue-1;
                 const wood=["#815033","#99633D","#70452E","#A06B43"][i%4];
+                const size=active?7:5.8;
                 return <Animated.View key={i} style={[s.malaBead,{
-                  left:x-4.5,top:y-4.5,
-                  backgroundColor:active?wood:"rgba(141,99,63,0.22)",
-                  borderColor:active?"rgba(52,31,20,0.78)":"rgba(197,158,111,0.13)",
-                  width:active?9:7,height:active?9:7,
-                  opacity:active?1:0.62,
+                  left:x-size/2,top:y-size/2,
+                  backgroundColor:active?wood:"rgba(141,99,63,0.30)",
+                  borderColor:active?"rgba(52,31,20,0.88)":"rgba(197,158,111,0.32)",
+                  width:size,height:size,
+                  opacity:active?1:0.72,
                   transform:[{scale:lastBead?beadPulse:1}]
                 }]}>
-                  <View style={[s.malaBeadGloss,{opacity:active?0.82:0.18}]}/>
+                  <View style={[s.malaBeadGloss,{opacity:active?0.82:0.28}]}/>
                 </Animated.View>;
               })}
-              <View style={s.malaGuruString}/>
-              <View style={s.malaGuruBead}><View style={s.malaBeadGloss}/></View>
+              <View style={s.malaGuruThread}/>
+              <View style={s.malaGuruBead}>
+                <View style={s.malaGuruBeadHighlight}/>
+              </View>
+              <View style={s.malaGuruFeather}>
+                <View style={s.malaGuruFeatherVein}/>
+                <View style={s.malaGuruFeatherBarbLeft}/>
+                <View style={s.malaGuruFeatherBarbRight}/>
+              </View>
             </Animated.View>
             <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel="राम नाम जप जोड़ें" onPress={handleJapTap} style={s.malaTap}>
               <Text style={s.malaTapHint}>तुलसी माला</Text>
@@ -678,14 +686,17 @@ const s=StyleSheet.create({
   liveText:{color:"#E8E8F0",fontSize:8,fontWeight:"800",letterSpacing:1},
   heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8,fontFamily:"Tiro"},
   malaWrap:{width:250,height:250,alignSelf:"center",marginTop:12,marginBottom:10,alignItems:"center",justifyContent:"center"},
-  malaAuraLottie:{position:"absolute",width:282,height:282,opacity:0.92},
   malaBeadOrbit:{position:"absolute",width:250,height:250},
   malaBead:{position:"absolute",borderRadius:8,borderWidth:1,alignItems:"center",justifyContent:"center",shadowColor:"#3E2415",shadowOpacity:0.48,shadowRadius:3,elevation:3},
   malaBeadGloss:{position:"absolute",left:1.2,top:1.1,width:3.2,height:2.5,borderRadius:3,backgroundColor:"#F0C99B",transform:[{rotate:"-28deg"}]},
-  malaGuruString:{position:"absolute",left:123,top:-2,width:4,height:10,borderRadius:3,backgroundColor:"#C6A36D"},
+  malaGuruThread:{position:"absolute",left:123,top:23,width:4,height:8,borderRadius:3,backgroundColor:"#9D2330"},
+  malaGuruBead:{position:"absolute",left:116,top:8,width:18,height:18,borderRadius:10,backgroundColor:"#B51F36",borderWidth:1.5,borderColor:"#F2B86B",alignItems:"center",justifyContent:"center",shadowColor:"#3D101B",shadowOpacity:0.55,shadowRadius:4,elevation:5},
+  malaGuruBeadHighlight:{width:5,height:5,borderRadius:3,backgroundColor:"#F28B79",position:"absolute",left:3,top:3},
+  malaGuruFeather:{position:"absolute",left:120,top:-15,width:11,height:24,borderTopLeftRadius:10,borderTopRightRadius:10,borderBottomLeftRadius:10,borderBottomRightRadius:2,backgroundColor:"#D1263B",borderWidth:1,borderColor:"#F4A15E",transform:[{rotate:"34deg"}],shadowColor:"#3D101B",shadowOpacity:0.4,shadowRadius:2,elevation:3},
+  malaGuruFeatherVein:{position:"absolute",left:4,top:3,width:1.4,height:17,borderRadius:2,backgroundColor:"#FFD08A",transform:[{rotate:"-18deg"}]},
+  malaGuruFeatherBarbLeft:{position:"absolute",left:1,top:8,width:4,height:1.3,backgroundColor:"#FFB0A0",transform:[{rotate:"-28deg"}]},
+  malaGuruFeatherBarbRight:{position:"absolute",right:1,top:12,width:4,height:1.3,backgroundColor:"#FFB0A0",transform:[{rotate:"-28deg"}]},
   malaGuruBead:{position:"absolute",left:116,top:-7,width:13,height:13,borderRadius:7,backgroundColor:"#B77A48",borderWidth:1.5,borderColor:"#E0B875",alignItems:"center",justifyContent:"center",shadowColor:"#24150E",shadowOpacity:0.5,shadowRadius:3,elevation:4},
-  malaHalo:{position:"absolute",width:236,height:236,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.23)"},
-  malaHaloInner:{position:"absolute",width:208,height:208,borderRadius:110,borderWidth:1,borderColor:"rgba(255,255,255,0.10)"},
   malaTap:{width:168,height:168,borderRadius:100,backgroundColor:"rgba(13,20,48,0.72)",borderWidth:1,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center",shadowColor:"#000",shadowOpacity:.35,shadowRadius:22,elevation:8},
   malaTapHint:{fontSize:8,color:"rgba(255,248,237,0.62)",letterSpacing:1.7,fontWeight:"800"},
   malaRam:{fontSize:51,fontFamily:"Tiro",color:"#F8CE86",lineHeight:66},
