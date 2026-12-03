@@ -2,15 +2,23 @@ import {beforeEach,describe,expect,it,jest} from "@jest/globals";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {initialData,loadData,saveData,clearData} from "./storage";
 
+type GetItem = (key:string)=>Promise<string|null>;
+type SetItem = (key:string,value:string)=>Promise<void>;
+type RemoveItem = (key:string)=>Promise<void>;
+
 jest.mock("@react-native-async-storage/async-storage",()=>({
   __esModule:true,
   default:{
-    getItem:jest.fn(async(_key:string)=>null as string|null),
-    setItem:jest.fn(async(_key:string,_value:string)=>undefined),
-    removeItem:jest.fn(async(_key:string)=>undefined)
+    getItem:jest.fn<GetItem>(async()=>null),
+    setItem:jest.fn<SetItem>(async()=>undefined),
+    removeItem:jest.fn<RemoveItem>(async()=>undefined)
   }
 }));
-const store=AsyncStorage as unknown as {getItem:jest.Mock;setItem:jest.Mock;removeItem:jest.Mock};
+const store=AsyncStorage as unknown as {
+  getItem:jest.MockedFunction<GetItem>;
+  setItem:jest.MockedFunction<SetItem>;
+  removeItem:jest.MockedFunction<RemoveItem>;
+};
 beforeEach(()=>{jest.clearAllMocks();store.getItem.mockResolvedValue(null);});
 
 describe("account-scoped local storage",()=>{
