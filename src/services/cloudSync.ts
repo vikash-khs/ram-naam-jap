@@ -3,7 +3,7 @@ import {
   collection,deleteDoc,doc,getDoc,getDocs,limit,query,serverTimestamp,setDoc,writeBatch,
   type DocumentData, type DocumentReference
 } from "firebase/firestore";
-import {AppData,DayRecord,Session} from "../core/storage";
+import type {AppData,DayRecord,Session} from "../core/storage";
 import {db} from "./firebase";
 
 const manifestKey=(uid:string)=>`ram-naam-cloud-manifest-v1:${uid}`;
