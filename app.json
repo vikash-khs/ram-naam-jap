@@ -18,6 +18,7 @@
     ],
     "android": {
       "package": "com.ramnaamsadhana.jap",
+      "googleServicesFile": "./google-services.json",
       "versionCode": 11,
       "permissions": [
         "VIBRATE",
