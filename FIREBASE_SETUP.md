@@ -8,15 +8,17 @@ The app is prepared for mandatory Google sign-in and private Firestore backup. T
 2. Android app package: `com.ramnaamsadhana.jap`.
 3. Enable **Google** in Authentication → Sign-in method.
 4. Create a **Cloud Firestore** database in production mode.
-5. Register the app's signing SHA-1 fingerprints in Firebase Project settings → Your apps → Android app.
+5. Register the SHA-1 fingerprints for each Android signing certificate in Firebase Project settings → Your apps → Android app.
 
 ## 2. Android Google configuration
 
 The repository includes `google-services.json` for project `ramnaam-sadhna`. Its Android package must remain exactly `com.ramnaamsadhana.jap`. The Expo config points to it with `expo.android.googleServicesFile`; the native Google sign-in config plugin consumes this file during prebuild.
 
-The supplied file currently contains the **Web OAuth client** (`client_type: 3`) but no Android OAuth client (`client_type: 1`). Add the SHA-1 fingerprint(s) for the Android signing certificate(s) in Firebase / Google Cloud Console, then download a fresh `google-services.json` and replace this file. Include the build/test signing certificate and, after Play App Signing is enabled, the **Play App Signing certificate SHA-1** from Play Console → App integrity.
+The current JSON includes both OAuth clients:
+- Android OAuth client (`client_type: 1`) for package `com.ramnaamsadhana.jap` and the current CI APK signing certificate SHA-1 `5e8f16062ea3cd2c4a0d547876baa6f38cabf625`.
+- Web OAuth client (`client_type: 3`), used as `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` by the app.
 
-The app uses the Web client ID in `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`. Do not replace it with the Android client ID. Never commit OAuth client secrets, service-account JSON files, or private keys.
+The app must be signed with the matching certificate for the Android OAuth client to accept sign-in. If the signing key changes, register its SHA-1 in Firebase / Google Cloud Console and download a fresh `google-services.json`. After Play App Signing is enabled, also register the **Play App Signing certificate SHA-1** from Play Console → App integrity, then refresh the JSON. Do not replace the Web client ID with the Android client ID. Never commit OAuth client secrets, service-account JSON files, or private keys.
 
 ## 3. Deploy Firestore security rules
 
@@ -50,7 +52,7 @@ No Google password, OAuth client secret, or service-account private key belongs 
 
 ## 6. Public account deletion and privacy pages
 
-Google Play requires both an in-app account deletion action and an external web resource where users can initiate deletion. This repository includes Firebase Hosting pages:
+The repository includes Firebase Hosting pages:
 
 - `https://ramnaam-sadhna.web.app/account-deletion.html`
 - `https://ramnaam-sadhna.web.app/privacy.html`
