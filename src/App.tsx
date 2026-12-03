@@ -696,7 +696,6 @@ const s=StyleSheet.create({
   malaGuruFeatherVein:{position:"absolute",left:4,top:3,width:1.4,height:17,borderRadius:2,backgroundColor:"#FFD08A",transform:[{rotate:"-18deg"}]},
   malaGuruFeatherBarbLeft:{position:"absolute",left:1,top:8,width:4,height:1.3,backgroundColor:"#FFB0A0",transform:[{rotate:"-28deg"}]},
   malaGuruFeatherBarbRight:{position:"absolute",right:1,top:12,width:4,height:1.3,backgroundColor:"#FFB0A0",transform:[{rotate:"-28deg"}]},
-  malaGuruBead:{position:"absolute",left:116,top:-7,width:13,height:13,borderRadius:7,backgroundColor:"#B77A48",borderWidth:1.5,borderColor:"#E0B875",alignItems:"center",justifyContent:"center",shadowColor:"#24150E",shadowOpacity:0.5,shadowRadius:3,elevation:4},
   malaTap:{width:168,height:168,borderRadius:100,backgroundColor:"rgba(13,20,48,0.72)",borderWidth:1,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center",shadowColor:"#000",shadowOpacity:.35,shadowRadius:22,elevation:8},
   malaTapHint:{fontSize:8,color:"rgba(255,248,237,0.62)",letterSpacing:1.7,fontWeight:"800"},
   malaRam:{fontSize:51,fontFamily:"Tiro",color:"#F8CE86",lineHeight:66},
