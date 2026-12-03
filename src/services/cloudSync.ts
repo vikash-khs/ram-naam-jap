@@ -101,8 +101,11 @@ export async function deleteCloudData(uid:string):Promise<void>{
   await deleteCollectionDocuments(uid,"sessions");
   await deleteDoc(doc(firestore,"users",uid,"state","current"));
   await deleteDoc(doc(firestore,"users",uid));
-  // Written while the authenticated session is still valid. Other devices
-  // listen to this content-free marker and immediately erase their local cache.
-  await setDoc(deletionMarkerRef(uid),{deletedAt:serverTimestamp()});
+  // Written while the authenticated session is still valid. If a prior
+  // deletion attempt already wrote it, leave that immutable marker untouched.
+  const marker=deletionMarkerRef(uid);
+  if(!(await getDoc(marker)).exists()){
+    await setDoc(marker,{deletedAt:serverTimestamp()});
+  }
   await AsyncStorage.removeItem(manifestKey(uid));
 }
