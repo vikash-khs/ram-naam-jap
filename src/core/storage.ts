@@ -4,7 +4,7 @@ export type Session = {id:string;start:number;end:number;planned:number;minutes:
 export type AppData = {
   totalJap:number;todayKey:string;todayJap:number;beadIndex:number;malasToday:number;
   streak:number;lastActive:string;dailyGoal:number;dhyanGoal:number;theme:"system"|"light"|"dark";
-  vibration:boolean;note:string;days:Record<string,DayRecord>;sessions:Session[];
+  vibration:boolean;note:string;language:"hi"|"en";onboardingComplete:boolean;malaSize:27|54|108|216;reduceMotion:boolean;fontScale:1|1.15|1.3;distractionFree:boolean;days:Record<string,DayRecord>;sessions:Session[];
   photo:string|null;maharajPhotoUris:Record<string,string>;dohaIndex:number;milestoneDates:string[];milestoneHistory:{total:number;date:string}[];
 };
 const KEY="ram-naam-jap-v1";
@@ -12,7 +12,7 @@ const OWNER_KEY=KEY+"-owner-uid";
 const userKey=(uid:string)=>KEY+":"+uid;
 export const initialData=(date:string):AppData=>({
   totalJap:0,todayKey:date,todayJap:0,beadIndex:0,malasToday:0,streak:0,lastActive:"",
-  dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]
+  dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,fontScale:1,distractionFree:false,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]
 });
 function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -30,6 +30,12 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
     dhyanGoal:Math.max(5,number(raw.dhyanGoal,fallback.dhyanGoal)),
     theme,
     vibration:typeof raw.vibration==="boolean"?raw.vibration:fallback.vibration,
+    language:raw.language==="en"||raw.language==="hi"?raw.language:fallback.language,
+    onboardingComplete:typeof raw.onboardingComplete==="boolean"?raw.onboardingComplete:fallback.onboardingComplete,
+    malaSize:raw.malaSize===27||raw.malaSize===54||raw.malaSize===108||raw.malaSize===216?raw.malaSize:fallback.malaSize,
+    reduceMotion:typeof raw.reduceMotion==="boolean"?raw.reduceMotion:fallback.reduceMotion,
+    fontScale:raw.fontScale===1.15||raw.fontScale===1.3?raw.fontScale:1,
+    distractionFree:typeof raw.distractionFree==="boolean"?raw.distractionFree:fallback.distractionFree,
     note:typeof raw.note==="string"?raw.note:fallback.note,
     days:raw.days&&typeof raw.days==="object"&&!Array.isArray(raw.days)?raw.days:fallback.days,
     sessions:Array.isArray(raw.sessions)?raw.sessions.filter(item=>item&&typeof item==="object"&&typeof item.id==="string"&&typeof item.start==="number"&&typeof item.end==="number"&&typeof item.minutes==="number"):fallback.sessions,
