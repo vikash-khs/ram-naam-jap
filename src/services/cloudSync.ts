@@ -67,17 +67,24 @@ export async function syncCloudData(uid:string,user:{displayName:string|null;ema
 const deletionMarkerRef=(uid:string)=>doc(requireDb(),"accountDeletionTombstones",uid);
 
 /** Publicly readable, content-free deletion marker lets other signed-in devices clear offline caches. */
-export async function hasAccountDeletionMarker(uid:string):Promise<boolean>{
-  return (await getDoc(deletionMarkerRef(uid))).exists();
+export async function getAccountDeletionMarker(uid:string):Promise<number|null>{
+  const snapshot=await getDoc(deletionMarkerRef(uid));
+  if(!snapshot.exists())return null;
+  const deletedAt=snapshot.get("deletedAt");
+  return deletedAt?.toMillis?.()??null;
 }
 
 export async function clearAccountDeletionMarker(uid:string):Promise<void>{
   await deleteDoc(deletionMarkerRef(uid));
 }
 
-export function watchAccountDeletion(uid:string,onDeleted:()=>void):Unsubscribe{
+export function watchAccountDeletion(uid:string,onDeleted:(deletedAt:number)=>void):Unsubscribe{
   return onSnapshot(deletionMarkerRef(uid),snapshot=>{
-    if(snapshot.exists())onDeleted();
+    if(snapshot.exists()){
+      const deletedAt=snapshot.get("deletedAt");
+      const timestamp=deletedAt?.toMillis?.();
+      if(typeof timestamp==="number")onDeleted(timestamp);
+    }
   });
 }
 

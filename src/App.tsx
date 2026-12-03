@@ -19,7 +19,7 @@ import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./co
 import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
-import {loadCloudData, syncCloudData, deleteCloudData, hasAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
+import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
 import {clearData} from "./core/storage";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
@@ -138,7 +138,21 @@ function AppShell(){
       void (async()=>{
         // If this Google account was deleted on another device, discard its
         // cached jap data before allowing the home screen to render.
-        if(await hasAccountDeletionMarker(user.uid)){
+        const deletedAt=await getAccountDeletionMarker(user.uid);
+        if(deletedAt!==null){
+          const createdAt=Date.parse(user.metadata.creationTime||"");
+          // An old token from a deleted account must never recreate its cloud profile.
+          if(!Number.isFinite(createdAt)||createdAt<=deletedAt){
+            await clearData(user.uid);
+            setData(initialData(dayKey(new Date())));
+            await signOutFromGoogle();
+            setDataOwnerUid(null);
+            setCloudBaselineUid(null);
+            Alert.alert("खाता पहले ही हटाया जा चुका है","यह Google खाता हटाया गया था। पुराना ऑफलाइन डेटा भी मिटा दिया गया है।");
+            return;
+          }
+          // The user explicitly created a fresh Firebase account after the old
+          // account was deleted; begin with an empty local profile.
           await clearData(user.uid);
           await clearAccountDeletionMarker(user.uid);
           setData(initialData(dayKey(new Date())));
@@ -155,7 +169,12 @@ function AppShell(){
   },[]);
   useEffect(()=>{
     if(!authUser||!authReady)return;
-    return watchAccountDeletion(authUser.uid,()=>{
+    return watchAccountDeletion(authUser.uid,deletedAt=>{
+      const createdAt=Date.parse(authUser.metadata.creationTime||"");
+      if(Number.isFinite(createdAt)&&createdAt>deletedAt){
+        void clearAccountDeletionMarker(authUser.uid);
+        return;
+      }
       if(deletingAccountRef.current||remoteDeletionRef.current)return;
       remoteDeletionRef.current=true;
       void (async()=>{
