@@ -17,6 +17,12 @@ import {StatusBar} from "expo-status-bar";
 import {useKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
 import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
+import {mergeSadhanaData} from "./core/cloudMerge";
+import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
+import {loadCloudData, syncCloudData, deleteCloudData} from "./services/cloudSync";
+import {clearData} from "./core/storage";
+import {onAuthStateChanged, type User} from "firebase/auth";
+import {useNetInfo} from "@react-native-community/netinfo";
 import {prepareNotifications, scheduleBell} from "./core/notifications";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
@@ -55,6 +61,17 @@ function AppShell(){
   const [celebration,setCelebration]=useState<number|null>(null);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
+  const [authReady,setAuthReady]=useState(false);
+  const [authUser,setAuthUser]=useState<User|null>(null);
+  const [dataOwnerUid,setDataOwnerUid]=useState<string|null>(null);
+  const [signInBusy,setSignInBusy]=useState(false);
+  const [authError,setAuthError]=useState("");
+  const [syncStatus,setSyncStatus]=useState<"syncing"|"synced"|"pending">("pending");
+  const [syncNote,setSyncNote]=useState("");
+  const [cloudBaselineUid,setCloudBaselineUid]=useState<string|null>(null);
+  const [syncRetryKey,setSyncRetryKey]=useState(0);
+  const network=useNetInfo();
+  const online=network.isConnected===true&&network.isInternetReachable!==false;
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
   const c=dark?night:light;
@@ -103,7 +120,77 @@ function AppShell(){
     const loaded=await loadData(initialData(dayKey(new Date())));
     setData(loaded);setReady(true);await prepareNotifications();
   })()},[]);
-  useEffect(()=>{if(ready)saveData(data)},[data,ready]);
+  useEffect(()=>{
+    if(!auth){setAuthReady(true);return;}
+    return onAuthStateChanged(auth,user=>{
+      setAuthUser(user);
+      setAuthReady(true);
+      if(!user){setDataOwnerUid(null);setCloudBaselineUid(null);}
+    });
+  },[]);
+  // First Google login claims the old unowned local history. Later logins load
+  // only that UID's local copy, then merge it with the same UID's Firestore data.
+  useEffect(()=>{
+    if(!ready||!authUser)return;
+    let cancelled=false;
+    const uid=authUser.uid;
+    setDataOwnerUid(null);
+    setCloudBaselineUid(null);
+    (async()=>{
+      const local=await loadData(initialData(dayKey(new Date())),uid);
+      if(cancelled)return;
+      setData(local);
+      setDataOwnerUid(uid);
+      if(!online){
+        setSyncStatus("pending");
+        setSyncNote("इंटरनेट मिलने पर आपका डेटा क्लाउड से मिलाया जाएगा।");
+        return;
+      }
+      setSyncStatus("syncing");
+      try{
+        const cloud=await loadCloudData(uid);
+        const merged=cloud?mergeSadhanaData(local,cloud):local;
+        await saveData(merged,uid);
+        if(cancelled)return;
+        setData(merged);
+        await syncCloudData(uid,authUser,merged);
+        if(cancelled)return;
+        setCloudBaselineUid(uid);
+        setSyncStatus("synced");
+        setSyncNote("");
+      }catch{
+        if(cancelled)return;
+        setSyncStatus("pending");
+        setSyncNote("क्लाउड सिंक लंबित है। Firebase project और Firestore Rules जाँचें, फिर Sync now दबाएँ।");
+      }
+    })().catch(()=>{
+      if(!cancelled){
+        setSyncStatus("pending");
+        setSyncNote("स्थानीय जाप सुरक्षित है। क्लाउड सिंक के लिए पुनः प्रयास करें।");
+      }
+    });
+    return()=>{cancelled=true;};
+  },[ready,authUser?.uid,online,syncRetryKey]);
+  // Save locally at once, and debounce cloud writes after the account's initial merge.
+  useEffect(()=>{
+    if(ready&&(!authUser||dataOwnerUid===authUser.uid))void saveData(data,authUser?.uid);
+  },[data,ready,authUser?.uid,dataOwnerUid]);
+  useEffect(()=>{
+    if(!ready||!authUser||dataOwnerUid!==authUser.uid||cloudBaselineUid!==authUser.uid||!online)return;
+    const uid=authUser.uid;
+    const timer=setTimeout(async()=>{
+      setSyncStatus("syncing");
+      try{
+        await syncCloudData(uid,authUser,data);
+        setSyncStatus("synced");
+        setSyncNote("");
+      }catch{
+        setSyncStatus("pending");
+        setSyncNote("जाप इस फ़ोन में सुरक्षित है; इंटरनेट मिलने पर क्लाउड सिंक फिर होगा।");
+      }
+    },1600);
+    return()=>clearTimeout(timer);
+  },[data,ready,authUser?.uid,dataOwnerUid,cloudBaselineUid,online]);
   useEffect(()=>{
     const id=setInterval(()=>setNow(Date.now()),1000);
     const sub=AppState.addEventListener("change",()=>setNow(Date.now()));
@@ -122,6 +209,43 @@ function AppShell(){
     }
   },[now,ready,data.todayKey]);
 
+  const handleGoogleLogin=async()=>{
+    setAuthError("");
+    if(!firebaseConfigured){setAuthError("Firebase project details अभी जोड़े नहीं गए हैं। FIREBASE_SETUP.md के चरण पूरे करें।");return;}
+    setSignInBusy(true);
+    try{await signInWithGoogle();}
+    catch(error){setAuthError(error instanceof Error?error.message:"Google sign-in पूरा नहीं हो सका।");}
+    finally{setSignInBusy(false);}
+  };
+  const handleGoogleSignOut=async()=>{
+    try{await saveData(data,authUser?.uid);await signOutFromGoogle();setSyncStatus("pending");}
+    catch(error){Alert.alert("Sign out नहीं हुआ",error instanceof Error?error.message:"कृपया पुनः प्रयास करें।");}
+  };
+  const handleDeleteAccount=()=>{
+    if(!authUser)return;
+    Alert.alert(
+      "खाता और डेटा स्थायी रूप से हटाएँ?",
+      "आपका Cloud Firestore जाप इतिहास, ध्यान सत्र, प्रोफ़ाइल और इस फ़ोन की इस Google खाते वाली कॉपी हट जाएगी। यह वापस नहीं किया जा सकेगा।",
+      [
+        {text:"रद्द करें",style:"cancel"},
+        {text:"स्थायी रूप से हटाएँ",style:"destructive",onPress:()=>{void (async()=>{
+          try{
+            // Fresh Google authentication happens before deleting any user data.
+            await reauthenticateWithGoogle(authUser);
+            await deleteCloudData(authUser.uid);
+            await deleteSignedInUser(authUser);
+            await clearData(authUser.uid);
+            setData(initialData(dayKey(new Date())));
+            setDataOwnerUid(null);
+            Alert.alert("खाता हटा दिया गया","आपका Google खाता इस ऐप से हटाया गया और उससे जुड़ा ऐप डेटा मिटा दिया गया है।");
+          }catch(error){
+            Alert.alert("खाता नहीं हटाया गया",error instanceof Error?error.message:"पुनः साइन इन करके फिर प्रयास करें।");
+          }
+        })();}}
+      ]
+    );
+  };
+  const retryCloudSync=()=>setSyncRetryKey(value=>value+1);
   const minutesToday=useMemo(
     ()=>data.sessions.filter(x=>dayKey(new Date(x.start))===data.todayKey).reduce((sum,x)=>sum+x.minutes,0),
     [data.sessions,data.todayKey]
@@ -350,7 +474,36 @@ function AppShell(){
     {key:"अधिक",symbol:"⋯",label:"अधिक"}
   ];
 
-  if(!ready||!fontsLoaded)return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:night.bg}}><Text style={{color:"#FFF8ED",fontFamily:"Tiro"}}>राम नाम साधना तैयार हो रही है…</Text></View>;
+  if(!ready||!fontsLoaded||!authReady||(authUser&&dataOwnerUid!==authUser.uid))return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:night.bg}}><Text style={{color:"#FFF8ED",fontFamily:"Tiro"}}>राम नाम साधना तैयार हो रही है…</Text></View>;
+
+  if(!authUser){
+    return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:night.bg}}>
+      <StatusBar style="light"/>
+      <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={s.authGate}>
+        <View style={s.authBrandMark}><Text style={s.brandOm}>ॐ</Text></View>
+        <Text style={s.authTitle}>राम नाम साधना</Text>
+        <Text style={s.authSubtitle}>YOUR PERSONAL SADHANA JOURNEY</Text>
+        <View style={s.authCard}>
+          <Text style={s.authWelcome}>अपनी साधना सुरक्षित रखें</Text>
+          <Text style={s.authCopy}>अपने Google खाते से जुड़ें। आपका जाप इतिहास, माला, ध्यान और प्रगति आपके निजी खाते में बैकअप होंगे।</Text>
+          {firebaseConfigured?
+            <Pressable disabled={signInBusy} onPress={handleGoogleLogin} style={[s.googleSignInButton,signInBusy&&{opacity:0.65}]}>
+              <View style={s.googleG}><Text style={{fontSize:20,fontWeight:"900",color:"#4285F4"}}>G</Text></View>
+              <Text style={s.googleSignInText}>{signInBusy?"जुड़ रहे हैं…":"Continue with Google"}</Text>
+            </Pressable>
+            :
+            <View style={s.authSetupNotice}>
+              <Text style={s.authSetupTitle}>Firebase setup बाकी है</Text>
+              <Text style={s.authCopy}>Firebase Console से प्रोजेक्ट बनाकर build variables जोड़ें। चरण FIREBASE_SETUP.md में हैं।</Text>
+            </View>
+          }
+          {!!authError&&<Text style={s.authError}>{authError}</Text>}
+          <Text style={s.authFootnote}>आपके पुराने इस-फ़ोन वाले जाप पहले Google खाते में सुरक्षित रूप से migrate होंगे।</Text>
+        </View>
+        <Text style={s.authFooter}>ॐ श्री रामाय नमः  •  जय श्री राम</Text>
+      </LinearGradient>
+    </SafeAreaView>;
+  }
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
@@ -628,9 +781,31 @@ function AppShell(){
           <View style={s.row}><View style={{flex:1}}><Button label="गैलरी से चुनें" onPress={pickPhoto}/></View>{!!data.photo&&<Button label="हटाएँ" quiet small onPress={()=>setData(d=>({...d,photo:null}))}/>}</View>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>आपका डेटा</Text>
-          <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>कोई अकाउंट नहीं • कोई विज्ञापन नहीं • डेटा इस डिवाइस पर</Text>
+          <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>आपका jap डेटा इस फ़ोन पर सेव होता है और Google खाते में अपने आप sync होता है।</Text>
           <View style={s.row}><View style={{flex:1}}><Button label="Backup export" onPress={exportData}/></View><View style={{flex:1}}><Button label="Backup import" quiet onPress={importData}/></View></View>
           <Text style={[s.helperText,{color:c.muted,marginTop:8}]}>Health Connect से कोई डेटा साझा नहीं किया जाता।</Text>
+        </Card>
+        <Card>
+          <SectionTitle children="आपका Google खाता" sub="निजी जाप • सुरक्षित Cloud Backup"/>
+          <View style={s.accountHeader}>
+            <View style={[s.accountAvatar,{backgroundColor:c.soft}]}><Text style={{fontSize:20,color:c.gold}}>G</Text></View>
+            <View style={{flex:1}}>
+              <Text style={[s.historyTitle,{color:c.ink}]}>{authUser.displayName||"Google account"}</Text>
+              <Text style={[s.historySub,{color:c.muted}]}>{authUser.email||authUser.uid}</Text>
+            </View>
+            <View style={[s.syncBadge,{backgroundColor:syncStatus==="synced"?"#DDF2E1":c.soft}]}>
+              <Text style={{fontSize:10,fontWeight:"800",color:syncStatus==="synced"?"#27643C":c.ink}}>{syncStatus==="synced"?"SYNCED":syncStatus==="syncing"?"SYNCING":"PENDING"}</Text>
+            </View>
+          </View>
+          {!!syncNote&&<Text style={[s.helperText,{color:c.muted}]}>{syncNote}</Text>}
+          <View style={s.row}>
+            <View style={{flex:1}}><Button label="Sync now" onPress={retryCloudSync}/></View>
+            <View style={{flex:1}}><Button label="Sign out" quiet onPress={handleGoogleSignOut}/></View>
+          </View>
+          <Pressable onPress={handleDeleteAccount} style={s.deleteAccountButton}>
+            <Text style={s.deleteAccountText}>खाता और Cloud Data स्थायी रूप से हटाएँ</Text>
+          </Pressable>
+          <Text style={[s.helperText,{color:c.muted}]}>आपके डेटा पर केवल आपका Firebase UID access कर सकता है। डिवाइस-विशिष्ट फोटो और डाउनलोडेड चित्र Cloud पर नहीं भेजे जाते।</Text>
         </Card>
         <Text style={[s.footerNote,{color:c.muted}]}>शांति बाहर नहीं, भीतर मिलती है।  ·  जय श्री राम</Text>
       </>}
@@ -822,6 +997,26 @@ const s=StyleSheet.create({
   celebrationMessage:{fontSize:13,lineHeight:23,textAlign:"center",color:"rgba(255,248,237,0.78)",marginTop:14,fontFamily:"Tiro"},
   celebrationButton:{marginTop:20,backgroundColor:"#F4CB80",borderRadius:15,paddingVertical:14,paddingHorizontal:22,width:"100%",alignItems:"center"},
   celebrationButtonText:{color:"#251D42",fontWeight:"900",fontSize:14},
+  authGate:{flex:1,alignItems:"center",justifyContent:"center",padding:26},
+  authBrandMark:{width:78,height:78,borderRadius:26,borderWidth:1.5,borderColor:"#D9AD61",backgroundColor:"rgba(255,255,255,0.06)",alignItems:"center",justifyContent:"center",marginBottom:16},
+  authTitle:{fontFamily:"Tiro",fontSize:28,color:"#FFF7E9",fontWeight:"800"},
+  authSubtitle:{fontSize:9,color:"#E7C68E",letterSpacing:2.4,marginTop:5,marginBottom:28},
+  authCard:{width:"100%",maxWidth:400,borderRadius:24,padding:20,backgroundColor:"rgba(255,255,255,0.09)",borderWidth:1,borderColor:"rgba(246,200,121,0.28)"},
+  authWelcome:{fontFamily:"Tiro",fontSize:21,color:"#FFF7E9",fontWeight:"800",textAlign:"center"},
+  authCopy:{fontFamily:"Tiro",fontSize:13,lineHeight:23,color:"rgba(255,248,237,0.77)",textAlign:"center",marginTop:10},
+  googleSignInButton:{minHeight:54,marginTop:22,backgroundColor:"#FFF",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:12,paddingHorizontal:16},
+  googleG:{width:28,height:28,borderRadius:14,backgroundColor:"#F4F6FA",alignItems:"center",justifyContent:"center"},
+  googleSignInText:{fontSize:15,fontWeight:"800",color:"#252A34"},
+  authSetupNotice:{marginTop:20,padding:14,borderRadius:14,backgroundColor:"rgba(244,203,128,0.12)",borderWidth:1,borderColor:"rgba(244,203,128,0.3)"},
+  authSetupTitle:{fontFamily:"Tiro",fontSize:15,fontWeight:"800",color:"#F4CB80",textAlign:"center"},
+  authError:{color:"#FFC1B8",fontSize:12,lineHeight:19,textAlign:"center",marginTop:14},
+  authFootnote:{color:"rgba(255,248,237,0.6)",fontSize:10,lineHeight:17,textAlign:"center",marginTop:18},
+  authFooter:{fontFamily:"Tiro",fontSize:13,color:"#E8C88E",marginTop:22},
+  accountHeader:{flexDirection:"row",alignItems:"center",gap:10},
+  accountAvatar:{width:42,height:42,borderRadius:15,alignItems:"center",justifyContent:"center"},
+  syncBadge:{paddingHorizontal:9,paddingVertical:6,borderRadius:10},
+  deleteAccountButton:{paddingVertical:12,alignItems:"center",borderTopWidth:1,borderTopColor:"#E9DCD5",marginTop:10},
+  deleteAccountText:{fontSize:12,fontWeight:"800",color:"#B44242"},
   footerNote:{textAlign:"center",fontSize:12,marginVertical:10,fontFamily:"Tiro"},
   bottomNav:{flexDirection:"row",borderTopWidth:1,paddingHorizontal:7,paddingTop:7,paddingBottom:5},
   navItem:{flex:1,alignItems:"center",justifyContent:"center",gap:3,minWidth:0},
