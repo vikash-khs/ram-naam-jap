@@ -4,7 +4,7 @@ export type Session = {id:string;start:number;end:number;planned:number;minutes:
 export type AppData = {
   totalJap:number;todayKey:string;todayJap:number;beadIndex:number;malasToday:number;
   streak:number;lastActive:string;dailyGoal:number;dhyanGoal:number;theme:"system"|"light"|"dark";
-  vibration:boolean;note:string;language:"hi"|"en";onboardingComplete:boolean;malaSize:27|54|108|216;reduceMotion:boolean;fontScale:1|1.15|1.3;distractionFree:boolean;highContrast:boolean;days:Record<string,DayRecord>;sessions:Session[];
+  vibration:boolean;note:string;language:"hi"|"en";onboardingComplete:boolean;malaSize:27|54|108|216;reduceMotion:boolean;distractionFree:boolean;highContrast:boolean;days:Record<string,DayRecord>;sessions:Session[];
   photo:string|null;maharajPhotoUris:Record<string,string>;dohaIndex:number;milestoneDates:string[];milestoneHistory:{total:number;date:string}[];
 };
 const KEY="ram-naam-jap-v1";
@@ -12,7 +12,7 @@ const OWNER_KEY=KEY+"-owner-uid";
 const userKey=(uid:string)=>KEY+":"+uid;
 export const initialData=(date:string):AppData=>({
   totalJap:0,todayKey:date,todayJap:0,beadIndex:0,malasToday:0,streak:0,lastActive:"",
-  dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,fontScale:1,distractionFree:false,highContrast:false,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]
+  dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]
 });
 function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -35,7 +35,6 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
     onboardingComplete:typeof raw.onboardingComplete==="boolean"?raw.onboardingComplete:typeof raw.totalJap==="number",
     malaSize,
     reduceMotion:typeof raw.reduceMotion==="boolean"?raw.reduceMotion:fallback.reduceMotion,
-    fontScale:raw.fontScale===1.15||raw.fontScale===1.3?raw.fontScale:1,
     distractionFree:typeof raw.distractionFree==="boolean"?raw.distractionFree:fallback.distractionFree,
     highContrast:typeof raw.highContrast==="boolean"?raw.highContrast:fallback.highContrast,
     note:typeof raw.note==="string"?raw.note:fallback.note,
