@@ -12,7 +12,7 @@ export async function prepareNotifications(){
 export async function scheduleBell(endTimestamp:number,soundEnabled=true){
   await Notifications.cancelAllScheduledNotificationsAsync();
   return Notifications.scheduleNotificationAsync({
-    content:{title:"ध्यान पूर्ण हुआ 🙏",body:"श्री राम जय राम जय जय राम",sound:soundEnabled?"default":false},
+    content:{title:"ध्यान पूर्ण हुआ 🙏",body:"हरे राम हरे राम, राम राम हरे हरे। हरे कृष्ण हरे कृष्ण, कृष्ण कृष्ण हरे हरे॥",sound:soundEnabled?"default":false},
     trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(endTimestamp),...(Platform.OS==="android"?{channelId:soundEnabled?"meditation-sound":"meditation-silent"}:{})}
   });
 }
