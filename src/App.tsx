@@ -1,9 +1,10 @@
-import React, {useEffect, useMemo, useState} from "react";
+import React, {useEffect, useMemo, useRef, useState} from "react";
 import {
-  Alert, AppState, Image, Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput,
-  Vibration, View, useColorScheme
+  Alert, Animated, AppState, Easing, Image, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput,
+  UIManager, Vibration, View, useColorScheme
 } from "react-native";
 import {LinearGradient} from "expo-linear-gradient";
+import LottieView from "lottie-react-native";
 import {SafeAreaProvider, SafeAreaView} from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
 import * as ImagePicker from "expo-image-picker";
@@ -52,12 +53,36 @@ function AppShell(){
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
   const [celebration,setCelebration]=useState<number|null>(null);
+  const [malaCelebration,setMalaCelebration]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
   const c=dark?night:light;
+  const screenMotion=useRef(new Animated.Value(1)).current;
+  const japScale=useRef(new Animated.Value(1)).current;
   useKeepAwake();
+
+  useEffect(()=>{
+    if(Platform.OS==="android"&&UIManager.setLayoutAnimationEnabledExperimental){
+      UIManager.setLayoutAnimationEnabledExperimental(true);
+    }
+  },[]);
+  useEffect(()=>{
+    screenMotion.setValue(0.94);
+    Animated.timing(screenMotion,{toValue:1,duration:300,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start();
+  },[tab,screenMotion]);
+  const selectTab=(nextTab:string)=>{
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setTab(nextTab);
+  };
+  const handleJapTap=()=>{
+    Animated.sequence([
+      Animated.spring(japScale,{toValue:0.94,speed:34,bounciness:7,useNativeDriver:true}),
+      Animated.spring(japScale,{toValue:1,speed:24,bounciness:8,useNativeDriver:true})
+    ]).start();
+    tap();
+  };
 
   useEffect(()=>{(async()=>{
     const loaded=await loadData(initialData(dayKey(new Date())));
@@ -140,6 +165,7 @@ function AppShell(){
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
     }
+    if(malaCompletes)setMalaCelebration(true);
     if(crossed.length)setCelebration(crossed[crossed.length-1]);
   };
   const undo=()=>{
@@ -315,9 +341,9 @@ function AppShell(){
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
+    <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
-        <View style={s.brandMark}><Text style={s.brandOm}>ॐ</Text></View>
+        <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay loop style={s.brandLottie}/><Text style={s.brandOm}>ॐ</Text></View>
         <View style={{flex:1}}>
           <Text style={[s.brandTitle,{color:c.ink}]}>राम नाम साधना</Text>
           <Text style={[s.brandSubtitle,{color:c.muted}]}>THE QUIET WITHIN  •  OFFLINE</Text>
@@ -340,18 +366,19 @@ function AppShell(){
           </View>
           <Text style={s.heroInstruction}>एकाग्र मन से नाम का स्मरण करें</Text>
           <View style={s.malaWrap}>
+            <LottieView source={require("./assets/animations/ram-aura.json")} autoPlay loop speed={0.72} style={s.malaAuraLottie}/>
             <View style={s.malaHalo}/><View style={s.malaHaloInner}/>
             {Array.from({length:108},(_,i)=>{
               const angle=(i/108)*Math.PI*2-Math.PI/2,r=112,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
               const active=i<todayMalaValue;
               return <View key={i} style={[s.malaBead,{left:x-3,top:y-3,backgroundColor:active?GOLD:"rgba(255,255,255,0.24)",width:active?7:5,height:active?7:5}]}/>;
             })}
-            <Pressable accessibilityRole="button" accessibilityLabel="राम नाम जप जोड़ें" onPress={tap} style={s.malaTap}>
+            <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel="राम नाम जप जोड़ें" onPress={handleJapTap} style={s.malaTap}>
               <Text style={s.malaTapHint}>माला प्रगति</Text>
               <Text style={s.malaRam}>राम</Text>
               <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / 108</Text></Text>
               <Text style={s.malaTapHint}>TAP TO JAP</Text>
-            </Pressable>
+            </Pressable></Animated.View>
           </View>
           <View style={s.heroBottom}>
             <View><Text style={s.heroMetric}>{en(data.malasToday)} माला</Text><Text style={s.heroMetricSub}>आज पूर्ण</Text></View>
@@ -360,7 +387,7 @@ function AppShell(){
             <View style={s.heroDivider}/>
             <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>कुल जाप</Text></View>
           </View>
-          <Pressable onPress={tap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
+          <Pressable onPress={handleJapTap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
           <Pressable onPress={undo} style={s.undoLink}><Text style={s.undoText}>↶  पिछला जाप वापस लें</Text></Pressable>
         </LinearGradient>
 
@@ -431,7 +458,7 @@ function AppShell(){
           <Text style={s.targetEyebrow}>SILENCE IS A PRACTICE</Text>
           <Text style={s.meditationHeading}>शांत हो जाएँ।</Text>
           <Text style={s.meditationSub}>यह समय केवल आपका है।</Text>
-          <View style={s.timerRingOuter}><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
+          <View style={s.timerRingOuter}><LottieView source={require("./assets/animations/breathing-orbit.json")} autoPlay loop style={s.breathingLottie}/><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
             <Text style={s.timerText}>{session?timerText:String(medChoice).padStart(2,"0")+":00"}</Text>
             <Text style={s.timerCaption}>{session?(session.pausedAt?"PAUSED":"REMAINING"):"MINUTES"}</Text>
           </View></View></View>
@@ -571,11 +598,11 @@ function AppShell(){
         </Card>
         <Text style={[s.footerNote,{color:c.muted}]}>शांति बाहर नहीं, भीतर मिलती है।  ·  जय श्री राम</Text>
       </>}
-    </ScrollView>
+    </Animated.ScrollView>
     <View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
       {navItems.map(item=>{
         const active=tab===item.key;
-        return <Pressable key={item.key} onPress={()=>setTab(item.key)} style={s.navItem}>
+        return <Pressable key={item.key} onPress={()=>selectTab(item.key)} style={s.navItem}>
           <View style={[s.navIconWrap,active&&{backgroundColor:dark?"#32324E":"#F5E8D8"}]}>
             <Text style={[s.navSymbol,{color:active?c.gold:c.muted}]}>{item.symbol}</Text>
           </View>
@@ -584,9 +611,24 @@ function AppShell(){
         </Pressable>;
       })}
     </View>
+    <Modal transparent visible={malaCelebration} animationType="fade" onRequestClose={()=>setMalaCelebration(false)}>
+      <View style={s.celebrationBackdrop}>
+        <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
+          <LottieView key={malaCelebration?"mala-done":"mala-idle"} source={require("./assets/animations/jap-celebration.json")} autoPlay loop={false} style={s.celebrationLottie}/>
+          <Text style={s.celebrationOm}>ॐ</Text>
+          <Text style={s.celebrationEyebrow}>एक माला पूर्ण हुई</Text>
+          <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
+          <Text style={s.celebrationNumber}>108</Text>
+          <Text style={s.celebrationBody}>नाम प्रेम से स्मरण किए</Text>
+          <Text style={s.celebrationMessage}>माला पूरी हुई—कुछ क्षण शांत बैठें और श्रीराम का आभार मानें।</Text>
+          <Pressable onPress={()=>setMalaCelebration(false)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>अगली माला आरंभ करें</Text></Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>
     <Modal transparent visible={celebration!==null} animationType="fade" onRequestClose={()=>setCelebration(null)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
+          <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay loop={false} style={s.celebrationLottie}/>
           <Text style={s.celebrationOm}>ॐ</Text>
           <Text style={s.celebrationEyebrow}>नाम-स्मरण का सुंदर पड़ाव</Text>
           <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
@@ -602,7 +644,8 @@ function AppShell(){
 
 const s=StyleSheet.create({
   topbar:{flexDirection:"row",alignItems:"center",gap:11,marginBottom:16},
-  brandMark:{width:42,height:42,borderRadius:15,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#B98C52"},
+  brandMark:{width:42,height:42,borderRadius:15,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#B98C52",overflow:"hidden"},
+  brandLottie:{position:"absolute",width:66,height:66,opacity:0.85},
   brandOm:{fontSize:24,color:GOLD,fontFamily:"Tiro"},
   brandTitle:{fontSize:17,fontWeight:"800",fontFamily:"Tiro"},
   brandSubtitle:{fontSize:8,letterSpacing:1.4,marginTop:2,fontWeight:"700"},
@@ -621,6 +664,7 @@ const s=StyleSheet.create({
   liveText:{color:"#E8E8F0",fontSize:8,fontWeight:"800",letterSpacing:1},
   heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8,fontFamily:"Tiro"},
   malaWrap:{width:250,height:250,alignSelf:"center",marginTop:12,marginBottom:10,alignItems:"center",justifyContent:"center"},
+  malaAuraLottie:{position:"absolute",width:282,height:282,opacity:0.92},
   malaHalo:{position:"absolute",width:236,height:236,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.23)"},
   malaHaloInner:{position:"absolute",width:208,height:208,borderRadius:110,borderWidth:1,borderColor:"rgba(255,255,255,0.10)"},
   malaBead:{position:"absolute",width:6,height:6,borderRadius:4,shadowColor:GOLD,shadowOpacity:.5,shadowRadius:3},
@@ -682,7 +726,8 @@ const s=StyleSheet.create({
   meditationHero:{borderRadius:28,padding:20,alignItems:"center",marginBottom:15},
   meditationHeading:{fontSize:27,fontFamily:"Tiro",fontWeight:"800",color:"#FFF8ED",marginTop:12},
   meditationSub:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:4},
-  timerRingOuter:{width:222,height:222,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.22)",alignItems:"center",justifyContent:"center",marginVertical:18},
+  timerRingOuter:{width:222,height:222,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.22)",alignItems:"center",justifyContent:"center",marginVertical:18,overflow:"visible"},
+  breathingLottie:{position:"absolute",width:292,height:292,opacity:0.88},
   timerRingMiddle:{width:195,height:195,borderRadius:100,borderWidth:2,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center"},
   timerRingInner:{width:170,height:170,borderRadius:90,backgroundColor:"rgba(10,16,40,0.35)",alignItems:"center",justifyContent:"center"},
   timerText:{fontSize:43,fontWeight:"300",color:"#FFF8ED",fontVariant:["tabular-nums"]},
@@ -740,6 +785,7 @@ const s=StyleSheet.create({
   premanandPhoto:{width:"100%",height:190,borderRadius:13,resizeMode:"cover",backgroundColor:"#2C294E"},
   celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
   celebrationCard:{width:"100%",maxWidth:360,borderRadius:28,padding:24,alignItems:"center",borderWidth:1,borderColor:"#EAC47C"},
+  celebrationLottie:{width:210,height:150,marginTop:-8,marginBottom:-10},
   celebrationOm:{fontSize:36,color:GOLD,fontFamily:"Tiro"},
   celebrationEyebrow:{fontSize:10,color:"#F5DCA8",letterSpacing:1.1,marginTop:8},
   celebrationTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",fontFamily:"Tiro",marginTop:12},
