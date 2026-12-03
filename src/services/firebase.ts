@@ -11,6 +11,7 @@ import {
   type User
 } from "firebase/auth";
 import {getFirestore} from "firebase/firestore";
+import {googleAuthResponseMessage} from "../core/googleAuthMessages";
 // @ts-ignore Firebase exposes this only from its React Native runtime entry point; shared .d.ts omits it.
 import {getReactNativePersistence} from "firebase/auth";
 import {
@@ -66,7 +67,7 @@ async function freshGoogleIdToken():Promise<string>{
   let response=await GoogleOneTapSignIn.signIn();
   if(isNoSavedCredentialFoundResponse(response))response=await GoogleOneTapSignIn.createAccount();
   if(isNoSavedCredentialFoundResponse(response))response=await GoogleOneTapSignIn.presentExplicitSignIn();
-  if(!isSuccessResponse(response))throw new Error("Google sign-in was cancelled. Please try again.");
+  if(!isSuccessResponse(response))throw new Error(googleAuthResponseMessage(response.type));
   if(!response.data.idToken)throw new Error("Google did not return an ID token. Check the Web OAuth client ID and Android SHA-1.");
   return response.data.idToken;
 }
@@ -82,9 +83,8 @@ export async function reauthenticateWithGoogle(user:User):Promise<void>{
   // Account deletion is destructive, so require the explicit interactive Google picker.
   await GoogleOneTapSignIn.checkPlayServices();
   const response=await GoogleOneTapSignIn.presentExplicitSignIn();
-  if(!isSuccessResponse(response)||!response.data.idToken){
-    throw new Error("Google re-authentication was cancelled. No data was deleted.");
-  }
+  if(!isSuccessResponse(response))throw new Error(googleAuthResponseMessage(response.type,"reauthentication"));
+  if(!response.data.idToken)throw new Error("Google did not return an ID token. No account data was deleted. Check the Web OAuth client ID and Android SHA-1.");
   const credential=GoogleAuthProvider.credential(response.data.idToken);
   await reauthenticateWithCredential(user,credential);
 }
