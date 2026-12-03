@@ -25,18 +25,6 @@ service cloud.firestore {
       allow delete: if isOwner(uid);
     }
 
-    match /accountDeletionTombstones/{uid} {
-      // No personal information is stored in this marker. It allows a deleted
-      // account's other devices to detect deletion and clear their local cache.
-      allow get: if true;
-      allow list: if false;
-      allow create: if isOwner(uid)
-        && request.resource.data.keys().hasOnly(["deletedAt"])
-        && request.resource.data.deletedAt is timestamp;
-      allow update: if false;
-      allow delete: if isOwner(uid);
-    }
-
     match /{document=**} {
       allow read, write: if false;
     }
