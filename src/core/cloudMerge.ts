@@ -1,4 +1,4 @@
-import {AppData, DayRecord, Session} from "./storage";
+import type {AppData, DayRecord, Session} from "./storage";
 
 function mergeDay(local:DayRecord|undefined,cloud:DayRecord|undefined):DayRecord{
   const source=local||cloud!;
