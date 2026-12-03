@@ -1,17 +1,22 @@
 name: Build Ram Naam Jap APK
-# v1.3.0 includes verified Naam Mahima content, Maharaj gallery, and 5k celebrations
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  group: ram-naam-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android-apk:
-    name: Build installable Android APK
+    name: Validate and build Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -20,14 +25,15 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
-      - name: Run calculation unit tests
+        run: npm ci --no-audit --no-fund
+      - name: Run unit tests
         run: npm test -- --watchAll=false
       - name: TypeScript type check
         run: npm run typecheck
@@ -48,6 +54,7 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
       - name: Upload APK
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: ram-naam-jap-release-apk
