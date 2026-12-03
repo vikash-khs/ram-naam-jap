@@ -1,12 +1,14 @@
 import {mergeSadhanaData} from "./cloudMerge";
-import {AppData,initialData} from "./storage";
+import type {AppData} from "./storage";
 
 function sample(totalJap:number,todayJap:number):AppData{
   return {
-    ...initialData("2026-12-03"),
-    totalJap,todayJap,beadIndex:todayJap%108,malasToday:Math.floor(todayJap/108),
+    totalJap,todayKey:"2026-12-03",todayJap,beadIndex:todayJap%108,
+    malasToday:Math.floor(todayJap/108),streak:1,lastActive:"2026-12-03",
+    dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",
     days:{"2026-12-02":{date:"2026-12-02",jap:120,malas:1,note:"old local",milestones:[]}},
-    sessions:[{id:"local-session",start:1,end:2,planned:1,minutes:1}]
+    sessions:[{id:"local-session",start:1,end:2,planned:1,minutes:1}],
+    photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]
   };
 }
 
