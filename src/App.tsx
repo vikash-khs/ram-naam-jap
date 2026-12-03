@@ -88,7 +88,7 @@ function AppShell(){
     if(!session)return;
     void activateKeepAwakeAsync("meditation-session");
     return()=>{void deactivateKeepAwake("meditation-session");};
-  },[!!session]);
+  },[!!session&&!session.pausedAt]);
 
   useEffect(()=>{
     if(data.reduceMotion){malaPulse.setValue(1);return;}
@@ -642,7 +642,7 @@ function AppShell(){
                 <View style={s.malaGuruFeatherBarbRight}/>
               </View>
             </Animated.View>
-            <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel={`राम नाम जप जोड़ें। आज की माला में ${todayMalaValue} में से 108 नाम। आज कुल ${data.todayJap} जाप।`} accessibilityHint="एक जाप जोड़ने के लिए दो बार टैप करें।" onPress={handleJapTap} style={s.malaTap}>
+            <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel={`राम नाम जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`} accessibilityHint="एक जाप जोड़ने के लिए टैप करें।" onPress={handleJapTap} style={s.malaTap}>
               <Text style={s.malaTapHint}>तुलसी माला</Text>
               <Text style={s.malaRam}>राम</Text>
               <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / {malaSize}</Text></Text>
@@ -857,10 +857,10 @@ function AppShell(){
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"language")}</Text>
           <View style={s.chipsRow}><Chip label="हिन्दी" active={data.language==="hi"} onPress={()=>setData(d=>({...d,language:"hi"}))}/><Chip label="English" active={data.language==="en"} onPress={()=>setData(d=>({...d,language:"en"}))}/></View>
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"malaSize")}</Text>
-          <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.beadIndex%n}))}/>)}</View>
+          <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n,malasToday:Math.floor(d.todayJap/n)}))}/>)}</View>
           <Pressable accessibilityRole="switch" accessibilityLabel="High contrast" accessibilityState={{checked:data.highContrast}} onPress={()=>setData(d=>({...d,highContrast:!d.highContrast}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>High contrast</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.highContrast?"ON":"OFF"}</Text></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={t(data.language,"reduceMotion")} accessibilityState={{checked:data.reduceMotion}} onPress={()=>setData(d=>({...d,reduceMotion:!d.reduceMotion}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{t(data.language,"reduceMotion")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.reduceMotion?t(data.language,"on"):t(data.language,"off")}</Text></Pressable>
-          <Pressable accessibilityRole="switch" accessibilityLabel={t(data.language,"distractionFree")} accessibilityState={{checked:data.distractionFree}} onPress={()=>setData(d=>({...d,distractionFree:!d.distractionFree}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{t(data.language,"distractionFree")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.distractionFree?t(data.language,"on"):t(data.language,"off")}</Text></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={t(data.language,"distractionFree")} accessibilityState={{checked:data.distractionFree}} onPress={()=>{setData(d=>({...d,distractionFree:!d.distractionFree}));if(!data.distractionFree)setTab("साधना");}} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{t(data.language,"distractionFree")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.distractionFree?t(data.language,"on"):t(data.language,"off")}</Text></Pressable>
           <Text style={[s.settingLabel,{color:c.ink}]}>ध्यान का दैनिक लक्ष्य</Text>
           <View style={s.settingRow}><Button label="− 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Text style={[s.settingValue,{color:c.ink}]}>{data.dhyanGoal} मिनट</Text><Button label="+ 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View>
           <Text style={[s.settingLabel,{color:c.ink}]}>रंग रूप</Text>
@@ -924,7 +924,7 @@ function AppShell(){
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"language")}</Text>
           <View style={s.chipsRow}><Chip label="हिन्दी" active={data.language==="hi"} onPress={()=>setData(d=>({...d,language:"hi"}))}/><Chip label="English" active={data.language==="en"} onPress={()=>setData(d=>({...d,language:"en"}))}/></View>
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"malaSize")}</Text>
-          <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={data.malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n}))}/>)}</View>
+          <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={data.malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n,malasToday:Math.floor(d.todayJap/n)}))}/>)}</View>
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"dailyGoal")}</Text>
           <View style={[s.settingRow,{marginBottom:22}]}>
             <Button label="−" small quiet onPress={()=>setData(d=>({...d,dailyGoal:Math.max(1,d.dailyGoal-1)}))}/>
