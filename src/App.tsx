@@ -85,7 +85,7 @@ function AppShell(){
   const malaPulse=useRef(new Animated.Value(1)).current;
   const beadPulse=useRef(new Animated.Value(1)).current;
   useEffect(()=>{
-    if(!session)return;
+    if(!session||session.pausedAt)return;
     void activateKeepAwakeAsync("meditation-session");
     return()=>{void deactivateKeepAwake("meditation-session");};
   },[!!session&&!session.pausedAt]);
