@@ -344,7 +344,7 @@ function AppShell(){
 
   const tap=()=>{
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
-    const malaCompletes=data.beadIndex===107;
+    const malaCompletes=data.beadIndex===(data.malaSize||108)-1;
     setData(d=>{
       const firstToday=d.lastActive!==d.todayKey;
       const previous=new Date();previous.setDate(previous.getDate()-1);
