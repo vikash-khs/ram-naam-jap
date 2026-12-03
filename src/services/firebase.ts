@@ -18,16 +18,16 @@ import {
   isSuccessResponse
 } from "react-native-nitro-google-signin";
 
-const env = process.env as Record<string,string|undefined>;
+// Expo inlines only direct, dot-notation EXPO_PUBLIC_ references at bundle time.
 const firebaseConfig = {
-  apiKey: env.EXPO_PUBLIC_FIREBASE_API_KEY || "",
-  authDomain: env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
-  projectId: env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "",
-  storageBucket: env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || "",
-  messagingSenderId: env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "",
-  appId: env.EXPO_PUBLIC_FIREBASE_APP_ID || ""
+  apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY || "",
+  authDomain: process.env.EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
+  projectId: process.env.EXPO_PUBLIC_FIREBASE_PROJECT_ID || "",
+  storageBucket: process.env.EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET || "",
+  messagingSenderId: process.env.EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "",
+  appId: process.env.EXPO_PUBLIC_FIREBASE_APP_ID || ""
 };
-export const googleWebClientId = env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "";
+export const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID || "";
 export const firebaseConfigured = Boolean(
   firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId &&
   firebaseConfig.appId && firebaseConfig.messagingSenderId && googleWebClientId
@@ -77,8 +77,14 @@ export async function signInWithGoogle():Promise<User>{
 }
 
 export async function reauthenticateWithGoogle(user:User):Promise<void>{
-  if(!auth)throw new Error("Firebase is not configured.");
-  const credential=GoogleAuthProvider.credential(await freshGoogleIdToken());
+  if(!auth||!firebaseConfigured)throw new Error("Firebase is not configured.");
+  // Account deletion is destructive, so require the explicit interactive Google picker.
+  await GoogleOneTapSignIn.checkPlayServices();
+  const response=await GoogleOneTapSignIn.presentExplicitSignIn();
+  if(!isSuccessResponse(response)||!response.data.idToken){
+    throw new Error("Google re-authentication was cancelled. No data was deleted.");
+  }
+  const credential=GoogleAuthProvider.credential(response.data.idToken);
   await reauthenticateWithCredential(user,credential);
 }
 
