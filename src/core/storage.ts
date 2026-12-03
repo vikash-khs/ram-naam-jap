@@ -19,11 +19,12 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
   const raw=value as Partial<AppData>;
   const number=(v:unknown,otherwise:number)=>typeof v==="number"&&Number.isFinite(v)?Math.max(0,Math.floor(v)):otherwise;
   const theme=raw.theme==="light"||raw.theme==="dark"||raw.theme==="system"?raw.theme:fallback.theme;
+  const malaSize=raw.malaSize===27||raw.malaSize===54||raw.malaSize===108||raw.malaSize===216?raw.malaSize:fallback.malaSize;
   return {
     ...fallback,...raw,
     totalJap:number(raw.totalJap,fallback.totalJap),
     todayJap:number(raw.todayJap,fallback.todayJap),
-    beadIndex:Math.min(107,number(raw.beadIndex,fallback.beadIndex)),
+    beadIndex:Math.min(malaSize-1,number(raw.beadIndex,fallback.beadIndex)),
     malasToday:number(raw.malasToday,fallback.malasToday),
     streak:number(raw.streak,fallback.streak),
     dailyGoal:Math.max(1,number(raw.dailyGoal,fallback.dailyGoal)),
@@ -32,7 +33,7 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
     vibration:typeof raw.vibration==="boolean"?raw.vibration:fallback.vibration,
     language:raw.language==="en"||raw.language==="hi"?raw.language:fallback.language,
     onboardingComplete:typeof raw.onboardingComplete==="boolean"?raw.onboardingComplete:typeof raw.totalJap==="number",
-    malaSize:raw.malaSize===27||raw.malaSize===54||raw.malaSize===108||raw.malaSize===216?raw.malaSize:fallback.malaSize,
+    malaSize,
     reduceMotion:typeof raw.reduceMotion==="boolean"?raw.reduceMotion:fallback.reduceMotion,
     fontScale:raw.fontScale===1.15||raw.fontScale===1.3?raw.fontScale:1,
     distractionFree:typeof raw.distractionFree==="boolean"?raw.distractionFree:fallback.distractionFree,
