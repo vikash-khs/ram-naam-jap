@@ -23,6 +23,7 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
   const preferred=local.todayKey>=cloud.todayKey?local:cloud;
   const todayJap=local.todayKey===cloud.todayKey
     ?Math.max(local.todayJap||0,cloud.todayJap||0):(preferred.todayJap||0);
+  const malaSize=preferred.malaSize||108;
 
   const history=new Map<number,{total:number;date:string}>();
   for(const item of [...(cloud.milestoneHistory||[]),...(local.milestoneHistory||[])])if(item?.total)history.set(item.total,item);
@@ -32,8 +33,8 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
     totalJap:Math.max(local.totalJap||0,cloud.totalJap||0),
     todayKey:preferred.todayKey,
     todayJap,
-    beadIndex:todayJap%108,
-    malasToday:Math.max(preferred.malasToday||0,Math.floor(todayJap/108)),
+    beadIndex:todayJap%malaSize,
+    malasToday:Math.max(preferred.malasToday||0,Math.floor(todayJap/malaSize)),
     streak:Math.max(local.streak||0,cloud.streak||0),
     lastActive:local.lastActive>cloud.lastActive?local.lastActive:cloud.lastActive,
     note:preferred.note||(local.todayKey===cloud.todayKey?(local.note||cloud.note):""),
