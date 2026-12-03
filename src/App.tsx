@@ -46,8 +46,8 @@ const night:Palette={
   bg:"#090F20",surface:"#121B31",surface2:"#17233D",ink:"#F8F2E8",muted:"#9BA8C0",
   line:"#273652",gold:"#F6C879",accent:"#F28A43",soft:"#29334D",heroText:"#FFF8ED",nav:"#10192B"
 };
-const hindiDate=(date:Date)=>date.toLocaleDateString("hi-IN",{weekday:"long",day:"numeric",month:"long"});
-const greeting=(date:Date)=>{const h=date.getHours();return h<11?"सुप्रभात":h<16?"शुभ दोपहर":h<20?"शुभ संध्या":"शुभ रात्रि"};
+const hindiDate=(date:Date,language:"hi"|"en"="hi")=>date.toLocaleDateString(language==="en"?"en-IN":"hi-IN",{weekday:"long",day:"numeric",month:"long"});
+const greeting=(date:Date,language:"hi"|"en"="hi")=>{const h=date.getHours();return language==="en"?(h<11?"Good morning":h<16?"Good afternoon":h<20?"Good evening":"Good night"):(h<11?"सुप्रभात":h<16?"शुभ दोपहर":h<20?"शुभ संध्या":"शुभ रात्रि")};
 
 function App(){return <SafeAreaProvider><AppShell/></SafeAreaProvider>}
 export default App;
@@ -589,7 +589,7 @@ function AppShell(){
     <StatusBar style={dark?"light":"dark"}/>
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
-        <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay loop style={s.brandLottie}/><Text style={s.brandOm}>ॐ</Text></View>
+        <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.brandLottie}/><Text style={s.brandOm}>ॐ</Text></View>
         <View style={{flex:1}}>
           <Text style={[s.brandTitle,{color:c.ink}]}>राम नाम साधना</Text>
           <Text style={[s.brandSubtitle,{color:c.muted}]}>THE QUIET WITHIN  •  OFFLINE</Text>
@@ -601,7 +601,7 @@ function AppShell(){
 
       {tab==="साधना"&&<>
         <View style={s.welcomeRow}>
-          <View><Text style={[s.greeting,{color:c.muted}]}>{greeting(clock)}</Text><Text style={[s.dateLine,{color:c.ink}]}>{hindiDate(clock)}</Text></View>
+          <View><Text style={[s.greeting,{color:c.muted}]}>{greeting(clock,data.language)}</Text><Text style={[s.dateLine,{color:c.ink}]}>{hindiDate(clock,data.language)}</Text></View>
           <Text style={[s.mantraTag,{color:c.gold}]}>श्री राम जय राम</Text>
         </View>
         <LinearGradient colors={dark?["#182341","#262957","#53345E"]:["#24214D","#3E3567","#815044"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.hero}>
@@ -730,7 +730,7 @@ function AppShell(){
           <Text style={s.targetEyebrow}>SILENCE IS A PRACTICE</Text>
           <Text style={s.meditationHeading}>शांत हो जाएँ।</Text>
           <Text style={s.meditationSub}>यह समय केवल आपका है।</Text>
-          <View style={s.timerRingOuter}><LottieView source={require("./assets/animations/breathing-orbit.json")} autoPlay loop style={s.breathingLottie}/><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
+          <View style={s.timerRingOuter}><LottieView source={require("./assets/animations/breathing-orbit.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.breathingLottie}/><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
             <Text style={s.timerText}>{session?timerText:String(medChoice).padStart(2,"0")+":00"}</Text>
             <Text style={s.timerCaption}>{session?(session.pausedAt?"PAUSED":"REMAINING"):"MINUTES"}</Text>
           </View></View></View>
@@ -939,7 +939,7 @@ function AppShell(){
     <Modal transparent visible={celebration!==null} animationType="fade" onRequestClose={()=>setCelebration(null)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
-          <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay loop={false} style={s.celebrationLottie}/>
+          <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay={!data.reduceMotion} loop={false} style={s.celebrationLottie}/>
           <Text style={s.celebrationOm}>ॐ</Text>
           <Text style={s.celebrationEyebrow}>नाम-स्मरण का सुंदर पड़ाव</Text>
           <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
