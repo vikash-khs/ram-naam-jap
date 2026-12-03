@@ -126,6 +126,8 @@ function AppShell(){
     if(!auth){setAuthReady(true);return;}
     return onAuthStateChanged(auth,user=>{
       if(!user){
+        deletingAccountRef.current=false;
+        remoteDeletionRef.current=false;
         setAuthUser(null);
         setDataOwnerUid(null);
         setCloudBaselineUid(null);
