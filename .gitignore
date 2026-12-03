@@ -6,3 +6,7 @@ dist/
 *.jks
 *.keystore
 npm-debug.log*
+
+.env
+.env.local
+.env.*.local

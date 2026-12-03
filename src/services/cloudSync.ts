@@ -1,0 +1,88 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import {
+  collection,deleteDoc,doc,getDoc,getDocs,limit,query,serverTimestamp,setDoc,writeBatch,
+  type DocumentData, type DocumentReference
+} from "firebase/firestore";
+import {AppData,DayRecord,Session} from "../core/storage";
+import {db} from "./firebase";
+
+const manifestKey=(uid:string)=>`ram-naam-cloud-manifest-v1:${uid}`;
+type Manifest={days:string[];sessions:string[]};
+type WriteOperation={ref:DocumentReference<DocumentData>;data:DocumentData};
+
+function requireDb(){if(!db)throw new Error("Firebase is not configured yet.");return db;}
+async function getManifest(uid:string):Promise<Manifest>{
+  try{const raw=await AsyncStorage.getItem(manifestKey(uid));return raw?JSON.parse(raw) as Manifest:{days:[],sessions:[]};}
+  catch{return {days:[],sessions:[]};}
+}
+
+export async function loadCloudData(uid:string):Promise<AppData|null>{
+  const firestore=requireDb();
+  const [profileSnap,stateSnap,daysSnap,sessionsSnap]=await Promise.all([
+    getDoc(doc(firestore,"users",uid)),
+    getDoc(doc(firestore,"users",uid,"state","current")),
+    getDocs(collection(firestore,"users",uid,"days")),
+    getDocs(collection(firestore,"users",uid,"sessions"))
+  ]);
+  if(!profileSnap.exists()&&!stateSnap.exists()&&daysSnap.empty&&sessionsSnap.empty)return null;
+  const state=stateSnap.exists()?stateSnap.data():{};
+  const days:Record<string,DayRecord>={};
+  daysSnap.forEach(item=>{days[item.id]=item.data() as DayRecord;});
+  const sessions:Session[]=[];
+  sessionsSnap.forEach(item=>sessions.push(item.data() as Session));
+  return {...state,days,sessions,photo:null,maharajPhotoUris:{}} as AppData;
+}
+
+export async function syncCloudData(uid:string,user:{displayName:string|null;email:string|null;photoURL:string|null},data:AppData):Promise<void>{
+  const firestore=requireDb();
+  const manifest=await getManifest(uid);
+  const {days,sessions,photo,maharajPhotoUris,...state}=data;
+  void photo; void maharajPhotoUris;
+
+  await setDoc(doc(firestore,"users",uid),{
+    uid,displayName:user.displayName||"",email:user.email||"",photoURL:user.photoURL||"",
+    provider:"google.com",updatedAt:serverTimestamp()
+  },{merge:true});
+  await setDoc(doc(firestore,"users",uid,"state","current"),{...state,updatedAt:serverTimestamp()},{merge:true});
+
+  const operations:WriteOperation[]=[
+    ...Object.entries(days||{}).filter(([date])=>!manifest.days.includes(date)||date===data.todayKey).map(([date,record])=>({
+      ref:doc(firestore,"users",uid,"days",date),data:record as unknown as DocumentData
+    })),
+    ...(sessions||[]).filter(session=>!manifest.sessions.includes(session.id)).map(session=>({
+      ref:doc(firestore,"users",uid,"sessions",session.id),data:session as unknown as DocumentData
+    }))
+  ];
+  for(let start=0;start<operations.length;start+=400){
+    const batch=writeBatch(firestore);
+    for(const operation of operations.slice(start,start+400))batch.set(operation.ref,operation.data,{merge:true});
+    await batch.commit();
+  }
+  await AsyncStorage.setItem(manifestKey(uid),JSON.stringify({
+    days:[...new Set([...manifest.days,...Object.keys(days||{})])],
+    sessions:[...new Set([...manifest.sessions,...(sessions||[]).map(session=>session.id)])]
+  } satisfies Manifest));
+}
+
+async function deleteCollectionDocuments(uid:string,name:"days"|"sessions"):Promise<void>{
+  const firestore=requireDb();
+  const target=collection(firestore,"users",uid,name);
+  while(true){
+    const page=await getDocs(query(target,limit(400)));
+    if(page.empty)break;
+    const batch=writeBatch(firestore);
+    page.docs.forEach(item=>batch.delete(item.ref));
+    await batch.commit();
+    if(page.size<400)break;
+  }
+}
+
+/** Delete every app-owned Firestore path before the Firebase Auth account is removed. */
+export async function deleteCloudData(uid:string):Promise<void>{
+  const firestore=requireDb();
+  await deleteCollectionDocuments(uid,"days");
+  await deleteCollectionDocuments(uid,"sessions");
+  await deleteDoc(doc(firestore,"users",uid,"state","current"));
+  await deleteDoc(doc(firestore,"users",uid));
+  await AsyncStorage.removeItem(manifestKey(uid));
+}
