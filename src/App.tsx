@@ -306,7 +306,7 @@ function AppShell(){
             Alert.alert("खाता हटा दिया गया","आपका Google खाता, Cloud Data और इस फ़ोन की स्थानीय कॉपी हटा दी गई है।");
           }catch(error){
             deletingAccountRef.current=false;
-            Alert.alert("खाता नहीं हटाया गया",error instanceof Error?error.message:"पुनः साइन इन करके फिर प्रयास करें।");
+            Alert.alert("खाता नहीं हटाया गया",googleAuthErrorMessage(error));
           }
         })();}}
       ]
