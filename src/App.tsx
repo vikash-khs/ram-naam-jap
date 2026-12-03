@@ -99,8 +99,12 @@ function AppShell(){
     }
   },[]);
   useEffect(()=>{
-    screenMotion.setValue(0.94);
-    Animated.timing(screenMotion,{toValue:1,duration:300,easing:Easing.out(Easing.cubic),useNativeDriver:true}).start();
+    screenMotion.setValue(0.98);
+    const animation=Animated.timing(screenMotion,{
+      toValue:1,duration:180,easing:Easing.out(Easing.cubic),useNativeDriver:true
+    });
+    animation.start();
+    return()=>animation.stop();
   },[tab,screenMotion]);
   const selectTab=(nextTab:string)=>{
     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
@@ -828,7 +832,7 @@ function AppShell(){
           <TextInput accessibilityLabel="आज का मनन, निजी नोट" multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
             placeholder="आज मन में क्या चल रहा है? किस बात के लिए कृतज्ञ हैं?" placeholderTextColor={c.muted}
             style={[s.noteInput,{color:c.ink,borderColor:c.line,backgroundColor:c.surface2}]}/>
-          <Text style={[s.helperText,{color:c.muted}]}>आपके नोट अपने आप इसी फ़ोन में सेव होते हैं।</Text>
+          <Text accessibilityLiveRegion="polite" style={[s.helperText,{color:c.muted}]}>आपके नोट अपने आप इसी फ़ोन में सेव होते हैं। यह निजी नोट आपके Google खाते के क्लाउड बैकअप में भी शामिल है।</Text>
         </Card>
         <Card><SectionTitle children="पिछले सात दिन" sub="आपकी साधना डायरी"/>
           {days.slice().reverse().map(d=><View key={d.key} style={[s.dayRow,{borderBottomColor:c.line}]}>
@@ -860,13 +864,15 @@ function AppShell(){
               <Text style={[s.historyTitle,{color:c.ink}]}>{authUser.displayName||"Google account"}</Text>
               <Text style={[s.historySub,{color:c.muted}]}>{authUser.email||authUser.uid}</Text>
             </View>
-            <View style={[s.syncBadge,{backgroundColor:syncStatus==="synced"?"#DDF2E1":c.soft}]}>
+            <View accessibilityRole="status" accessibilityLiveRegion="polite" style={[s.syncBadge,{backgroundColor:syncStatus==="synced"?"#DDF2E1":c.soft}]}>
               <Text style={{fontSize:10,fontWeight:"800",color:syncStatus==="synced"?"#27643C":c.ink}}>{syncStatus==="synced"?"SYNCED":syncStatus==="syncing"?"SYNCING":"PENDING"}</Text>
             </View>
           </View>
           {!!syncNote&&<Text style={[s.helperText,{color:c.muted}]}>{syncNote}</Text>}
           <View style={s.row}>
-            <View style={{flex:1}}><Button label="Sync now" onPress={retryCloudSync}/></View>
+            <View style={{flex:1}}>
+              <Button label={syncStatus==="syncing"?"Syncing…":"Sync now"} onPress={retryCloudSync}/>
+            </View>
             <View style={{flex:1}}><Button label="Sign out" quiet onPress={handleGoogleSignOut}/></View>
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="खाता और Cloud Data स्थायी रूप से हटाएँ" onPress={handleDeleteAccount} style={s.deleteAccountButton}>
