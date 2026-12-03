@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "170892743903-fv69pt6u8uk9fi2sou9dbj2r69d0v8ra.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.ramnaamsadhana.jap",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
           "client_id": "170892743903-0sq3angev5vp9oh2tauftk6a605sia15.apps.googleusercontent.com",
           "client_type": 3
         }
