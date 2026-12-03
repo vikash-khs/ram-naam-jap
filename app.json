@@ -2,7 +2,7 @@
   "expo": {
     "name": "Ram Naam Jap",
     "slug": "ram-naam-jap",
-    "version": "1.5.1",
+    "version": "1.5.2",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -14,11 +14,16 @@
           "photosPermission": "हनुमान जी की फोटो चुनने के लिए गैलरी की अनुमति दें।"
         }
       ],
-      "react-native-nitro-google-signin"
+      [
+        "react-native-nitro-google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.android-only-placeholder"
+        }
+      ]
     ],
     "android": {
       "package": "com.ramnaamsadhana.jap",
-      "versionCode": 9,
+      "versionCode": 10,
       "permissions": [
         "VIBRATE",
         "WAKE_LOCK",
