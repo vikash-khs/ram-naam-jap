@@ -436,7 +436,7 @@ function AppShell(){
   const startMeditation=async()=>{
     const start=Date.now();
     setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0});
-    await scheduleBell(start+medChoice*60000);
+    await scheduleBell(start+medChoice*60000,data.meditationSound);
   };
   const pauseMeditation=async()=>{
     if(!session)return;
@@ -447,7 +447,7 @@ function AppShell(){
     if(!session)return;
     const start=Date.now();
     setSession({...session,start,pausedAt:null});
-    await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore));
+    await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore),data.meditationSound);
   };
   const stopMeditation=async()=>{
     if(!session)return;
@@ -865,6 +865,7 @@ function AppShell(){
           <View style={s.settingRow}><Button label="− 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Text style={[s.settingValue,{color:c.ink}]}>{data.dhyanGoal} मिनट</Text><Button label="+ 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View>
           <Text style={[s.settingLabel,{color:c.ink}]}>रंग रूप</Text>
           <View style={s.chipsRow}>{(["system","light","dark"] as const).map(v=><Chip key={v} label={v==="system"?"Auto":v==="light"?"Light":"Dark"} active={data.theme===v} onPress={()=>setData(d=>({...d,theme:v}))}/>)}</View>
+          <Pressable accessibilityRole="switch" accessibilityLabel="ध्यान पूर्ण होने पर ध्वनि" accessibilityState={{checked:data.meditationSound}} onPress={()=>setData(d=>({...d,meditationSound:!d.meditationSound}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>ध्यान पूर्ण होने पर ध्वनि</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.meditationSound?"ON":"OFF"}</Text></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel="स्पर्श कंपन" accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>हनुमान जी का चित्र</Text>
