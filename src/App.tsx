@@ -888,7 +888,7 @@ function AppShell(){
               <Text style={[s.historyTitle,{color:c.ink}]}>{authUser.displayName||"Google account"}</Text>
               <Text style={[s.historySub,{color:c.muted}]}>{authUser.email||authUser.uid}</Text>
             </View>
-            <View accessibilityRole="status" accessibilityLiveRegion="polite" style={[s.syncBadge,{backgroundColor:syncStatus==="synced"?"#DDF2E1":c.soft}]}>
+            <View accessibilityRole="text" accessibilityLiveRegion="polite" style={[s.syncBadge,{backgroundColor:syncStatus==="synced"?"#DDF2E1":c.soft}]}>
               <Text style={{fontSize:10,fontWeight:"800",color:syncStatus==="synced"?"#27643C":c.ink}}>{syncStatus==="synced"?"SYNCED":syncStatus==="syncing"?"SYNCING":"PENDING"}</Text>
             </View>
           </View>
