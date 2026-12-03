@@ -61,6 +61,7 @@ function AppShell(){
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
   const [celebration,setCelebration]=useState<number|null>(null);
+  const [meditationCompleted,setMeditationCompleted]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
   const [authReady,setAuthReady]=useState(false);
@@ -339,6 +340,7 @@ function AppShell(){
       setData(d=>({...d,sessions:[done,...d.sessions]}));
       if(data.vibration)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSession(null);
+      setMeditationCompleted(true);
     }
   },[remainingMs,session]);
 
@@ -435,6 +437,7 @@ function AppShell(){
   };
   const startMeditation=async()=>{
     const start=Date.now();
+    setMeditationCompleted(false);
     setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0});
     await scheduleBell(start+medChoice*60000,data.meditationSound);
   };
@@ -546,7 +549,7 @@ function AppShell(){
     </View>;
   };
   const navItems=[
-    {key:"साधना",symbol:"ॐ",label:"साधना"},
+    {key:"साधना",symbol:"राम",label:"साधना"},
     {key:"संकल्प",symbol:"◉",label:"संकल्प"},
     {key:"ध्यान",symbol:"☾",label:"ध्यान"},
     {key:"वाणी",symbol:"❖",label:"वाणी"},
@@ -560,7 +563,7 @@ function AppShell(){
     return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:night.bg}}>
       <StatusBar style="light"/>
       <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={s.authGate}>
-        <View style={s.authBrandMark}><Text style={s.brandOm}>ॐ</Text></View>
+        <View style={s.authBrandMark}><Text style={s.authBrandRam}>राम</Text></View>
         <Text style={s.authTitle}>राम नाम साधना</Text>
         <Text style={s.authSubtitle}>YOUR PERSONAL SADHANA JOURNEY</Text>
         <View style={s.authCard}>
@@ -580,7 +583,7 @@ function AppShell(){
           {!!authError&&<Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.authError}>{authError}</Text>}
           <Text style={s.authFootnote}>आपके पुराने इस-फ़ोन वाले जाप पहले Google खाते में सुरक्षित रूप से migrate होंगे।</Text>
         </View>
-        <Text style={s.authFooter}>ॐ श्री रामाय नमः  •  जय श्री राम</Text>
+        <Text style={s.authFooter}>श्री रामाय नमः  •  जय श्री राम</Text>
       </LinearGradient>
     </SafeAreaView>;
   }
@@ -589,7 +592,7 @@ function AppShell(){
     <StatusBar style={dark?"light":"dark"}/>
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
-        <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.brandLottie}/><Text style={s.brandOm}>ॐ</Text></View>
+        <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.brandLottie}/><Text style={s.brandRam}>राम</Text></View>
         <View style={{flex:1}}>
           <Text style={[s.brandTitle,{color:c.ink}]}>राम नाम साधना</Text>
           <Text style={[s.brandSubtitle,{color:c.muted}]}>THE QUIET WITHIN  •  OFFLINE</Text>
@@ -869,7 +872,7 @@ function AppShell(){
           <Pressable accessibilityRole="switch" accessibilityLabel="स्पर्श कंपन" accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>हनुमान जी का चित्र</Text>
-          {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:24,color:c.gold}}>ॐ</Text><Text style={{color:c.muted,fontSize:12}}>अपना प्रिय चित्र चुनें</Text></View>}
+          {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:12,color:c.muted}}>अपना प्रिय चित्र चुनें</Text></View>}
           <View style={s.row}><View style={{flex:1}}><Button label="गैलरी से चुनें" onPress={pickPhoto}/></View>{!!data.photo&&<Button label="हटाएँ" quiet small onPress={()=>setData(d=>({...d,photo:null}))}/>}</View>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>आपका डेटा</Text>
@@ -919,7 +922,7 @@ function AppShell(){
     <Modal visible={!data.onboardingComplete} animationType="fade" onRequestClose={()=>{}}>
       <SafeAreaView style={{flex:1,backgroundColor:night.bg,justifyContent:"center",padding:24}}>
         <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={{borderRadius:28,padding:24}}>
-          <Text style={{fontSize:42,color:GOLD,textAlign:"center",fontFamily:"Tiro"}}>ॐ</Text>
+          <Text style={{fontSize:30,color:GOLD,textAlign:"center",fontFamily:"Tiro"}}>श्री राम</Text>
           <Text accessibilityRole="header" style={[s.authTitle,{textAlign:"center",marginTop:12}]}>{t(data.language,"onboardingTitle")}</Text>
           <Text style={[s.authCopy,{marginBottom:18}]}>{t(data.language,"onboardingBody")}</Text>
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"language")}</Text>
@@ -936,11 +939,22 @@ function AppShell(){
         </LinearGradient>
       </SafeAreaView>
     </Modal>
+    <Modal transparent visible={meditationCompleted} animationType="fade" onRequestClose={()=>setMeditationCompleted(false)}>
+      <View style={s.celebrationBackdrop}>
+        <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
+          <Text style={s.completionEyebrow}>ध्यान पूर्ण हुआ</Text>
+          <Text style={s.completionTitle}>शांति और स्मरण 🙏</Text>
+          <Text style={s.completionMantra}>हरे राम हरे राम{ "\n" }राम राम हरे हरे।{ "\n\n" }हरे कृष्ण हरे कृष्ण{ "\n" }कृष्ण कृष्ण हरे हरे॥</Text>
+          <Text style={s.completionNote}>कुछ क्षण इस नाम-स्मरण के साथ शांत रहें।</Text>
+          <Pressable onPress={()=>setMeditationCompleted(false)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>जय श्री राम</Text></Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>
     <Modal transparent visible={celebration!==null} animationType="fade" onRequestClose={()=>setCelebration(null)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
           <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay={!data.reduceMotion} loop={false} style={s.celebrationLottie}/>
-          <Text style={s.celebrationOm}>ॐ</Text>
+          <Text style={s.celebrationOm}>श्री राम</Text>
           <Text style={s.celebrationEyebrow}>नाम-स्मरण का सुंदर पड़ाव</Text>
           <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
           <Text style={s.celebrationNumber}>{celebration===null?"":en(celebration)}</Text>
@@ -957,7 +971,8 @@ const s=StyleSheet.create({
   topbar:{flexDirection:"row",alignItems:"center",gap:11,marginBottom:16},
   brandMark:{width:42,height:42,borderRadius:15,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#B98C52",overflow:"hidden"},
   brandLottie:{position:"absolute",width:66,height:66,opacity:0.85},
-  brandOm:{fontSize:24,color:GOLD,fontFamily:"Tiro"},
+  brandRam:{fontSize:16,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
+  authBrandRam:{fontSize:27,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
   brandTitle:{fontSize:17,fontWeight:"800",fontFamily:"Tiro"},
   brandSubtitle:{fontSize:8,letterSpacing:1.4,marginTop:2,fontWeight:"700"},
   streakPill:{paddingHorizontal:12,paddingVertical:8,borderRadius:16,borderWidth:1,flexDirection:"row",alignItems:"center",gap:6},
@@ -1100,10 +1115,14 @@ const s=StyleSheet.create({
   voiceMeaning:{fontSize:12,lineHeight:20,marginTop:10,fontFamily:"Tiro"},
   premanandPhotoCard:{width:205,borderRadius:18,borderWidth:1,padding:10},
   premanandPhoto:{width:"100%",height:190,borderRadius:13,resizeMode:"cover",backgroundColor:"#2C294E"},
+  completionEyebrow:{fontSize:11,color:"#F5DCA8",letterSpacing:1.6,fontWeight:"800",marginTop:12},
+  completionTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",fontFamily:"Tiro",marginTop:12},
+  completionMantra:{fontSize:22,lineHeight:43,color:"#F8D89D",fontFamily:"Tiro",textAlign:"center",marginTop:24},
+  completionNote:{fontSize:12,lineHeight:21,color:"rgba(255,248,237,0.75)",textAlign:"center",marginTop:18},
   celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
   celebrationCard:{width:"100%",maxWidth:360,borderRadius:28,padding:24,alignItems:"center",borderWidth:1,borderColor:"#EAC47C"},
   celebrationLottie:{width:210,height:150,marginTop:-8,marginBottom:-10},
-  celebrationOm:{fontSize:36,color:GOLD,fontFamily:"Tiro"},
+  celebrationOm:{fontSize:25,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
   celebrationEyebrow:{fontSize:10,color:"#F5DCA8",letterSpacing:1.1,marginTop:8},
   celebrationTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",fontFamily:"Tiro",marginTop:12},
   celebrationNumber:{fontSize:42,color:GOLD,fontWeight:"900",marginTop:8},
