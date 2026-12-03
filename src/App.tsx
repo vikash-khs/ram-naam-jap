@@ -53,7 +53,6 @@ function AppShell(){
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
   const [celebration,setCelebration]=useState<number|null>(null);
-  const [malaCelebration,setMalaCelebration]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
@@ -61,7 +60,18 @@ function AppShell(){
   const c=dark?night:light;
   const screenMotion=useRef(new Animated.Value(1)).current;
   const japScale=useRef(new Animated.Value(1)).current;
+  const malaPulse=useRef(new Animated.Value(1)).current;
+  const beadPulse=useRef(new Animated.Value(1)).current;
   useKeepAwake();
+
+  useEffect(()=>{
+    const breathing=Animated.loop(Animated.sequence([
+      Animated.timing(malaPulse,{toValue:1.035,duration:2600,easing:Easing.inOut(Easing.sin),useNativeDriver:true}),
+      Animated.timing(malaPulse,{toValue:0.985,duration:2600,easing:Easing.inOut(Easing.sin),useNativeDriver:true})
+    ]));
+    breathing.start();
+    return()=>breathing.stop();
+  },[malaPulse]);
 
   useEffect(()=>{
     if(Platform.OS==="android"&&UIManager.setLayoutAnimationEnabledExperimental){
@@ -80,6 +90,11 @@ function AppShell(){
     Animated.sequence([
       Animated.spring(japScale,{toValue:0.94,speed:34,bounciness:7,useNativeDriver:true}),
       Animated.spring(japScale,{toValue:1,speed:24,bounciness:8,useNativeDriver:true})
+    ]).start();
+    beadPulse.setValue(0.72);
+    Animated.sequence([
+      Animated.spring(beadPulse,{toValue:1.42,speed:26,bounciness:9,useNativeDriver:true}),
+      Animated.spring(beadPulse,{toValue:1,speed:24,bounciness:6,useNativeDriver:true})
     ]).start();
     tap();
   };
@@ -158,14 +173,12 @@ function AppShell(){
         Vibration.vibrate([0,250,120,250,120,250,120,250],false);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }else if(malaCompletes){
-        // About 1.2 sec, distinct from the light single-tap feedback.
-        Vibration.vibrate([0,360,120,360,120,240],false);
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        // One continuous ~1.2 second Android vibration; no modal or extra haptic pulse.
+        Vibration.vibrate(1200);
       }else{
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
     }
-    if(malaCompletes)setMalaCelebration(true);
     if(crossed.length)setCelebration(crossed[crossed.length-1]);
   };
   const undo=()=>{
@@ -367,14 +380,29 @@ function AppShell(){
           <Text style={s.heroInstruction}>एकाग्र मन से नाम का स्मरण करें</Text>
           <View style={s.malaWrap}>
             <LottieView source={require("./assets/animations/ram-aura.json")} autoPlay loop speed={0.72} style={s.malaAuraLottie}/>
-            <View style={s.malaHalo}/><View style={s.malaHaloInner}/>
-            {Array.from({length:108},(_,i)=>{
-              const angle=(i/108)*Math.PI*2-Math.PI/2,r=112,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
-              const active=i<todayMalaValue;
-              return <View key={i} style={[s.malaBead,{left:x-3,top:y-3,backgroundColor:active?GOLD:"rgba(255,255,255,0.24)",width:active?7:5,height:active?7:5}]}/>;
-            })}
+            <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
+              <View style={s.malaHalo}/><View style={s.malaHaloInner}/>
+              {Array.from({length:108},(_,i)=>{
+                const angle=(i/108)*Math.PI*2-Math.PI/2,r=112,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
+                const active=i<todayMalaValue;
+                const lastBead=active&&i===todayMalaValue-1;
+                const wood=["#815033","#99633D","#70452E","#A06B43"][i%4];
+                return <Animated.View key={i} style={[s.malaBead,{
+                  left:x-4.5,top:y-4.5,
+                  backgroundColor:active?wood:"rgba(141,99,63,0.22)",
+                  borderColor:active?"rgba(52,31,20,0.78)":"rgba(197,158,111,0.13)",
+                  width:active?9:7,height:active?9:7,
+                  opacity:active?1:0.62,
+                  transform:[{scale:lastBead?beadPulse:1}]
+                }]}>
+                  <View style={[s.malaBeadGloss,{opacity:active?0.82:0.18}]}/>
+                </Animated.View>;
+              })}
+              <View style={s.malaGuruString}/>
+              <View style={s.malaGuruBead}><View style={s.malaBeadGloss}/></View>
+            </Animated.View>
             <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel="राम नाम जप जोड़ें" onPress={handleJapTap} style={s.malaTap}>
-              <Text style={s.malaTapHint}>माला प्रगति</Text>
+              <Text style={s.malaTapHint}>तुलसी माला</Text>
               <Text style={s.malaRam}>राम</Text>
               <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / 108</Text></Text>
               <Text style={s.malaTapHint}>TAP TO JAP</Text>
@@ -611,20 +639,6 @@ function AppShell(){
         </Pressable>;
       })}
     </View>
-    <Modal transparent visible={malaCelebration} animationType="fade" onRequestClose={()=>setMalaCelebration(false)}>
-      <View style={s.celebrationBackdrop}>
-        <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
-          <LottieView key={malaCelebration?"mala-done":"mala-idle"} source={require("./assets/animations/jap-celebration.json")} autoPlay loop={false} style={s.celebrationLottie}/>
-          <Text style={s.celebrationOm}>ॐ</Text>
-          <Text style={s.celebrationEyebrow}>एक माला पूर्ण हुई</Text>
-          <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
-          <Text style={s.celebrationNumber}>108</Text>
-          <Text style={s.celebrationBody}>नाम प्रेम से स्मरण किए</Text>
-          <Text style={s.celebrationMessage}>माला पूरी हुई—कुछ क्षण शांत बैठें और श्रीराम का आभार मानें।</Text>
-          <Pressable onPress={()=>setMalaCelebration(false)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>अगली माला आरंभ करें</Text></Pressable>
-        </LinearGradient>
-      </View>
-    </Modal>
     <Modal transparent visible={celebration!==null} animationType="fade" onRequestClose={()=>setCelebration(null)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
@@ -665,6 +679,11 @@ const s=StyleSheet.create({
   heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8,fontFamily:"Tiro"},
   malaWrap:{width:250,height:250,alignSelf:"center",marginTop:12,marginBottom:10,alignItems:"center",justifyContent:"center"},
   malaAuraLottie:{position:"absolute",width:282,height:282,opacity:0.92},
+  malaBeadOrbit:{position:"absolute",width:250,height:250},
+  malaBead:{position:"absolute",borderRadius:8,borderWidth:1,alignItems:"center",justifyContent:"center",shadowColor:"#3E2415",shadowOpacity:0.48,shadowRadius:3,elevation:3},
+  malaBeadGloss:{position:"absolute",left:1.2,top:1.1,width:3.2,height:2.5,borderRadius:3,backgroundColor:"#F0C99B",transform:[{rotate:"-28deg"}]},
+  malaGuruString:{position:"absolute",left:123,top:-2,width:4,height:10,borderRadius:3,backgroundColor:"#C6A36D"},
+  malaGuruBead:{position:"absolute",left:116,top:-7,width:13,height:13,borderRadius:7,backgroundColor:"#B77A48",borderWidth:1.5,borderColor:"#E0B875",alignItems:"center",justifyContent:"center",shadowColor:"#24150E",shadowOpacity:0.5,shadowRadius:3,elevation:4},
   malaHalo:{position:"absolute",width:236,height:236,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.23)"},
   malaHaloInner:{position:"absolute",width:208,height:208,borderRadius:110,borderWidth:1,borderColor:"rgba(255,255,255,0.10)"},
   malaBead:{position:"absolute",width:6,height:6,borderRadius:4,shadowColor:GOLD,shadowOpacity:.5,shadowRadius:3},
