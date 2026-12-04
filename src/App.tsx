@@ -604,20 +604,27 @@ function AppShell(){
 
       {tab==="साधना"&&<>
         <View style={s.welcomeRow}>
-          <View><Text style={[s.greeting,{color:c.muted}]}>{greeting(clock,data.language)}</Text><Text style={[s.dateLine,{color:c.ink}]}>{hindiDate(clock,data.language)}</Text></View>
+          <View>
+            <Text style={[s.greeting,{color:c.muted}]}>{greeting(clock,data.language)}</Text>
+            <Text style={[s.dateLine,{color:c.ink}]}>{hindiDate(clock,data.language)}</Text>
+          </View>
           <Text style={[s.mantraTag,{color:c.gold}]}>श्री राम जय राम</Text>
         </View>
-        <LinearGradient colors={dark?["#182341","#262957","#53345E"]:["#24214D","#3E3567","#815044"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.hero}>
+
+        <LinearGradient colors={dark?["#182341","#262957","#53345E"]:["#24214D","#3E3567","#815044"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.hero,{marginBottom:18}]}>
           <View style={s.heroGlowOne}/><View style={s.heroGlowTwo}/>
           <View style={s.heroTop}>
-            <View><Text style={s.heroEyebrow}>TODAY'S SADHANA</Text><Text style={s.heroHeading}>नाम में ही शांति है</Text></View>
+            <View>
+              <Text style={s.heroEyebrow}>YOUR QUIET MOMENT</Text>
+              <Text style={s.heroHeading}>नाम में ही शांति है</Text>
+            </View>
             <View style={s.liveBadge}><View style={s.liveDot}/><Text style={s.liveText}>OFFLINE</Text></View>
           </View>
           <Text style={s.heroInstruction}>एकाग्र मन से नाम का स्मरण करें</Text>
+
           <View style={s.malaWrap}>
             <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
               {Array.from({length:malaSize},(_,i)=>{
-                // Leave a small top gap for the separate guru bead.
                 const angle=(-80+i*(340/malaSize))*Math.PI/180;
                 const r=107,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
                 const active=i<todayMalaValue;
@@ -625,33 +632,30 @@ function AppShell(){
                 const wood=["#815033","#99633D","#70452E","#A06B43"][i%4];
                 const size=active?7:5.8;
                 return <Animated.View key={i} style={[s.malaBead,{
-                  left:x-size/2,top:y-size/2,
-                  backgroundColor:active?wood:"rgba(141,99,63,0.30)",
+                  left:x-size/2,top:y-size/2,backgroundColor:active?wood:"rgba(141,99,63,0.30)",
                   borderColor:active?"rgba(52,31,20,0.88)":"rgba(197,158,111,0.32)",
-                  width:size,height:size,
-                  opacity:active?1:0.72,
+                  width:size,height:size,opacity:active?1:0.72,
                   transform:[{scale:lastBead?beadPulse:1}]
-                }]}>
-                  <View style={[s.malaBeadGloss,{opacity:active?0.82:0.28}]}/>
-                </Animated.View>;
+                }]}><View style={[s.malaBeadGloss,{opacity:active?0.82:0.28}]}/></Animated.View>;
               })}
               <View style={s.malaGuruThread}/>
-              <View style={s.malaGuruBead}>
-                <View style={s.malaGuruBeadHighlight}/>
-              </View>
+              <View style={s.malaGuruBead}><View style={s.malaGuruBeadHighlight}/></View>
               <View style={s.malaGuruFeather}>
                 <View style={s.malaGuruFeatherVein}/>
                 <View style={s.malaGuruFeatherBarbLeft}/>
                 <View style={s.malaGuruFeatherBarbRight}/>
               </View>
             </Animated.View>
-            <Animated.View style={{transform:[{scale:japScale}]}}><Pressable accessibilityRole="button" accessibilityLabel={`राम नाम जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`} accessibilityHint="एक जाप जोड़ने के लिए टैप करें।" onPress={handleJapTap} style={s.malaTap}>
-              <Text style={s.malaTapHint}>तुलसी माला</Text>
-              <Text style={s.malaRam}>राम</Text>
-              <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / {malaSize}</Text></Text>
-              <Text style={s.malaTapHint}>TAP TO JAP</Text>
-            </Pressable></Animated.View>
+            <Animated.View style={{transform:[{scale:japScale}]}}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`राम नाम जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`} accessibilityHint="एक जाप जोड़ने के लिए टैप करें।" onPress={handleJapTap} style={s.malaTap}>
+                <Text style={s.malaTapHint}>तुलसी माला</Text>
+                <Text style={s.malaRam}>राम</Text>
+                <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / {malaSize}</Text></Text>
+                <Text style={s.malaTapHint}>TAP TO JAP</Text>
+              </Pressable>
+            </Animated.View>
           </View>
+
           <View style={s.heroBottom}>
             <View><Text style={s.heroMetric}>{en(data.malasToday)} माला</Text><Text style={s.heroMetricSub}>आज पूर्ण</Text></View>
             <View style={s.heroDivider}/>
@@ -665,31 +669,36 @@ function AppShell(){
         </LinearGradient>
 
         {!data.distractionFree&&<>
-        <View style={s.sectionRow}>
-          <View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का संकल्प</Text><Text style={[s.sectionSub,{color:c.muted}]}>हर श्वास के साथ एक स्मरण</Text></View>
-          <Text style={[s.percentLabel,{color:c.gold}]}>{Math.round(todayGoalPct)}%</Text>
-        </View>
-        <Card>
-          <View style={s.goalTop}><View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*malaSize)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>जाप • {en(data.dailyGoal)} माला का दैनिक लक्ष्य</Text></View><View style={[s.goalIcon,{backgroundColor:c.soft}]}><Text style={{fontSize:20}}>✧</Text></View></View>
-          <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
-          <View style={s.goalControls}><Button label="− 10" small quiet onPress={()=>updateGoal(-10)}/><Text style={[s.goalMalaLabel,{color:c.ink}]}>{en(data.dailyGoal)} माला</Text><Button label="+ 10" small quiet onPress={()=>updateGoal(10)}/></View>
-          <Text style={[s.helperText,{color:c.muted}]}>अधूरी माला कल भी यहीं से आगे बढ़ेगी।</Text>
-        </Card>
+          <Card>
+            <View style={[s.sectionRow,{marginBottom:12}]}>
+              <View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का संकल्प</Text><Text style={[s.sectionSub,{color:c.muted}]}>हर श्वास के साथ एक स्मरण</Text></View>
+              <Text style={[s.percentLabel,{color:c.gold}]}>{Math.round(todayGoalPct)}%</Text>
+            </View>
+            <View style={s.goalTop}>
+              <View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*malaSize)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>जाप • {en(data.dailyGoal)} माला का दैनिक लक्ष्य</Text></View>
+              <View style={[s.goalIcon,{backgroundColor:c.soft}]}><Text style={{fontSize:20}}>✧</Text></View>
+            </View>
+            <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
+            <View style={s.goalControls}><Button label="− 10" small quiet onPress={()=>updateGoal(-10)}/><Text style={[s.goalMalaLabel,{color:c.ink}]}>{en(data.dailyGoal)} माला</Text><Button label="+ 10" small quiet onPress={()=>updateGoal(10)}/></View>
+          </Card>
 
-        <View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>मन का एक विचार</Text><Text style={[s.sectionSub,{color:c.muted}]}>राम जी का आज का दोहा</Text></View><Text style={{color:c.gold,fontSize:22}}>✺</Text></View>
-        <LinearGradient colors={dark?["#18223A","#202B45"]:["#FFF9F0","#F4EADD"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.dohaCard,{borderColor:c.line}]}>
-          <Text style={[s.dohaQuote,{color:c.gold}]}>“</Text>
-          <Text style={[s.dohaText,{color:c.ink}]}>{doha.text}</Text>
-          <Text style={[s.dohaSource,{color:c.muted}]}>{doha.source}</Text>
-          <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>शब्दों को धीरे पढ़ें, भाव को महसूस करें</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>अगला  →</Text></Pressable></View>
-        </LinearGradient>
-        <Pressable onPress={()=>setTab("ध्यान")} style={{marginTop:16}}>
-          <LinearGradient colors={["#D87832","#B84E2F"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.meditationBanner}>
-            <View style={s.bannerIcon}><Text style={{fontSize:21,color:"#FFF5E8"}}>☾</Text></View>
-            <View style={{flex:1}}><Text style={s.bannerTitle}>कुछ पल स्वयं के लिए</Text><Text style={s.bannerSub}>ध्यान शुरू करें · 12 से 360 मिनट</Text></View>
-            <Text style={s.bannerArrow}>→</Text>
+          <View style={s.sectionRow}>
+            <View><Text style={[s.sectionTitle,{color:c.ink}]}>मन का एक विचार</Text><Text style={[s.sectionSub,{color:c.muted}]}>राम जी का आज का दोहा</Text></View>
+            <Text style={{color:c.gold,fontSize:22}}>✺</Text>
+          </View>
+          <LinearGradient colors={dark?["#18223A","#202B45"]:["#FFF9F0","#F4EADD"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.dohaCard,{borderColor:c.line}]}>
+            <Text style={[s.dohaQuote,{color:c.gold}]}>“</Text>
+            <Text style={[s.dohaText,{color:c.ink}]}>{doha.text}</Text>
+            <Text style={[s.dohaSource,{color:c.muted}]}>{doha.source}</Text>
+            <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>शब्दों को धीरे पढ़ें, भाव को महसूस करें</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>अगला  →</Text></Pressable></View>
           </LinearGradient>
-        </Pressable>
+          <Pressable onPress={()=>selectTab("ध्यान")} style={{marginTop:8,marginBottom:8}}>
+            <LinearGradient colors={["#D87832","#B84E2F"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.meditationBanner}>
+              <View style={s.bannerIcon}><Text style={{fontSize:21,color:"#FFF5E8"}}>☾</Text></View>
+              <View style={{flex:1}}><Text style={s.bannerTitle}>कुछ पल स्वयं के लिए</Text><Text style={s.bannerSub}>ध्यान शुरू करें · 12 से 360 मिनट</Text></View>
+              <Text style={s.bannerArrow}>→</Text>
+            </LinearGradient>
+          </Pressable>
         </>}
       </>}
 
@@ -974,12 +983,12 @@ const s=StyleSheet.create({
   brandRam:{fontSize:16,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
   authBrandRam:{fontSize:27,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
   brandTitle:{fontSize:17,fontWeight:"800",fontFamily:"Tiro"},
-  brandSubtitle:{fontSize:8,letterSpacing:1.4,marginTop:2,fontWeight:"700"},
+  brandSubtitle:{fontSize:8,letterSpacing:1.1,marginTop:2,fontWeight:"700"},
   streakPill:{paddingHorizontal:12,paddingVertical:8,borderRadius:16,borderWidth:1,flexDirection:"row",alignItems:"center",gap:6},
   welcomeRow:{flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",marginBottom:13},
   greeting:{fontSize:13},dateLine:{fontSize:15,fontWeight:"800",fontFamily:"Tiro",marginTop:3},
   mantraTag:{fontSize:11,fontWeight:"700",letterSpacing:.4,paddingBottom:2},
-  hero:{borderRadius:28,padding:18,overflow:"hidden",marginBottom:23,borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
+  hero:{borderRadius:28,padding:19,overflow:"hidden",marginBottom:18,borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
   heroGlowOne:{position:"absolute",width:230,height:230,borderRadius:120,backgroundColor:"rgba(230,173,99,0.12)",top:85,left:-90},
   heroGlowTwo:{position:"absolute",width:180,height:180,borderRadius:100,backgroundColor:"rgba(143,130,220,0.12)",right:-70,bottom:10},
   heroTop:{flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"},
@@ -989,7 +998,7 @@ const s=StyleSheet.create({
   liveDot:{width:6,height:6,borderRadius:5,backgroundColor:"#A6D9A7"},
   liveText:{color:"#E8E8F0",fontSize:8,fontWeight:"800",letterSpacing:1},
   heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8,fontFamily:"Tiro"},
-  malaWrap:{width:250,height:250,alignSelf:"center",marginTop:12,marginBottom:10,alignItems:"center",justifyContent:"center"},
+  malaWrap:{width:250,height:250,alignSelf:"center",marginTop:8,marginBottom:7,alignItems:"center",justifyContent:"center"},
   malaBeadOrbit:{position:"absolute",width:250,height:250},
   malaBead:{position:"absolute",borderRadius:8,borderWidth:1,alignItems:"center",justifyContent:"center",shadowColor:"#3E2415",shadowOpacity:0.48,shadowRadius:3,elevation:3},
   malaBeadGloss:{position:"absolute",left:1.2,top:1.1,width:3.2,height:2.5,borderRadius:3,backgroundColor:"#F0C99B",transform:[{rotate:"-28deg"}]},
@@ -1017,7 +1026,7 @@ const s=StyleSheet.create({
   sectionTitle:{fontSize:18,fontWeight:"800",fontFamily:"Tiro"},
   sectionSub:{fontSize:11,marginTop:3},
   percentLabel:{fontSize:18,fontWeight:"900"},
-  card:{borderRadius:22,padding:16,marginBottom:14,borderWidth:1,elevation:2,shadowColor:"#15203A",shadowOpacity:.05,shadowRadius:10,shadowOffset:{width:0,height:4}},
+  card:{borderRadius:22,padding:16,marginBottom:12,borderWidth:1,elevation:2,shadowColor:"#15203A",shadowOpacity:.05,shadowRadius:10,shadowOffset:{width:0,height:4}},
   row:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",gap:8,marginVertical:8},
   goalTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
   goalValue:{fontSize:27,fontWeight:"900"},
