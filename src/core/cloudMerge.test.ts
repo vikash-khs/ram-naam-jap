@@ -5,7 +5,7 @@ function sample(totalJap:number,todayJap:number):AppData{
   return {
     totalJap,todayKey:"2026-12-03",todayJap,beadIndex:todayJap%108,
     malasToday:Math.floor(todayJap/108),streak:1,lastActive:"2026-12-03",
-    dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",
+    dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:true,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,meditationSound:true,
     days:{"2026-12-02":{date:"2026-12-02",jap:120,malas:1,note:"old local",milestones:[]}},
     sessions:[{id:"local-session",start:1,end:2,planned:1,minutes:1}],
     photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[]

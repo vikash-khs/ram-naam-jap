@@ -2,15 +2,23 @@ import {beforeEach,describe,expect,it,jest} from "@jest/globals";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {initialData,loadData,saveData,clearData} from "./storage";
 
+type GetItem = (key:string)=>Promise<string|null>;
+type SetItem = (key:string,value:string)=>Promise<void>;
+type RemoveItem = (key:string)=>Promise<void>;
+
 jest.mock("@react-native-async-storage/async-storage",()=>({
   __esModule:true,
   default:{
-    getItem:jest.fn(async(_key:string)=>null as string|null),
-    setItem:jest.fn(async(_key:string,_value:string)=>undefined),
-    removeItem:jest.fn(async(_key:string)=>undefined)
+    getItem:jest.fn<GetItem>(async()=>null),
+    setItem:jest.fn<SetItem>(async()=>undefined),
+    removeItem:jest.fn<RemoveItem>(async()=>undefined)
   }
 }));
-const store=AsyncStorage as unknown as {getItem:jest.Mock;setItem:jest.Mock;removeItem:jest.Mock};
+const store=AsyncStorage as unknown as {
+  getItem:jest.MockedFunction<GetItem>;
+  setItem:jest.MockedFunction<SetItem>;
+  removeItem:jest.MockedFunction<RemoveItem>;
+};
 beforeEach(()=>{jest.clearAllMocks();store.getItem.mockResolvedValue(null);});
 
 describe("account-scoped local storage",()=>{
@@ -38,6 +46,20 @@ describe("account-scoped local storage",()=>{
     expect(loaded.dailyGoal).toBeGreaterThan(0);
     expect(loaded.sessions).toEqual([]);
     expect(loaded.milestoneDates).toEqual([]);
+  });
+
+  it("clamps the saved bead index to the selected mala size",async()=>{
+    const invalid={...initialData("2026-12-04"),malaSize:27 as const,beadIndex:107};
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?JSON.stringify(invalid):null);
+    const loaded=await loadData(initialData("2026-12-04"),"user-a");
+    expect(loaded.malaSize).toBe(27);
+    expect(loaded.beadIndex).toBe(26);
+  });
+  it("keeps existing profiles out of first-run onboarding",async()=>{
+    const existing={...initialData("2026-12-04"),totalJap:0};
+    delete (existing as Partial<typeof existing>).onboardingComplete;
+    store.getItem.mockImplementation(async(key:string)=>key==="ram-naam-jap-v1"?JSON.stringify(existing):null);
+    expect((await loadData(initialData("2026-12-04"),"user-a")).onboardingComplete).toBe(true);
   });
   it("does not write signed-out data after an account has claimed the device",async()=>{
     store.getItem.mockResolvedValue("user-a");
