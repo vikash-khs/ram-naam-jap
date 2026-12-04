@@ -41,3 +41,8 @@ npx expo prebuild --platform android
 
 Firestore rules restrict user documents to their authenticated owner. Device-selected photos are local-only and are not included in cloud sync.
 Public privacy and account-deletion pages live under `public/`; deploy Firebase Hosting before using those URLs in a Play Store listing.
+
+
+## UI refresh branch
+
+The `ui/serene-jap-experience` branch contains a focused first-pass polish of the jap home screen: calmer spacing, a clearer visual hierarchy around the mala, a more compact daily-goal card, and a consistent animated tab transition. Existing accessibility settings (including Reduce Motion), offline storage, counting, undo, and backup flows are intentionally preserved. Review the branch and run the Android workflow before merging.
