@@ -29,14 +29,14 @@ export async function cancelDailyReminder(){
   await Notifications.cancelScheduledNotificationAsync(REMINDER_ID).catch(()=>{});
 }
 /** Repeating daily reminder at the given local time. Re-scheduling replaces the previous one. */
-export async function scheduleDailyReminder(hour:number,minute:number,language:"hi"|"en"="hi"){
+export async function scheduleDailyReminder(hour:number,minute:number,language:"hi"|"en"="hi",naamTitle="राम नाम"){
   await cancelDailyReminder();
   const hi=language==="hi";
   return Notifications.scheduleNotificationAsync({
     identifier:REMINDER_ID,
     content:{
-      title:hi?"राम नाम जप का समय 🙏":"Time for Ram Naam jap 🙏",
-      body:hi?"आज की माला पूरी करें। राम राम राम।":"Complete today's mala. Ram Ram Ram.",
+      title:hi?naamTitle+" जप का समय 🙏":"Time for your naam jap 🙏",
+      body:hi?"आज की माला पूरी करें। "+naamTitle+"।":"Complete today's mala with devotion.",
       sound:"default"
     },
     trigger:{type:Notifications.SchedulableTriggerInputTypes.DAILY,hour,minute,...(Platform.OS==="android"?{channelId:"jap-reminder"}:{})}

@@ -1,4 +1,5 @@
 import type {AppData, DayRecord, Session} from "./storage";
+import {mergeNaamTotals} from "./naams";
 
 function mergeDay(local:DayRecord|undefined,cloud:DayRecord|undefined):DayRecord{
   const source=local||cloud!;
@@ -47,6 +48,7 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
     maharajPhotoUris:local.maharajPhotoUris||{},
     dohaIndex:Math.max(local.dohaIndex||0,cloud.dohaIndex||0),
     milestoneDates:[...new Set([...(local.milestoneDates||[]),...(cloud.milestoneDates||[])])],
-    milestoneHistory:[...history.values()].sort((a,b)=>a.total-b.total)
+    milestoneHistory:[...history.values()].sort((a,b)=>a.total-b.total),
+    naamTotals:mergeNaamTotals(local.naamTotals,cloud.naamTotals)
   };
 }

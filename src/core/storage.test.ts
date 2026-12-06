@@ -72,3 +72,19 @@ describe("account-scoped local storage",()=>{
     expect(store.removeItem).toHaveBeenCalledWith("ram-naam-jap-v1:user-b");
   });
 });
+
+describe("naam selection storage", () => {
+  it("treats pre-existing jap as Ram Naam and keeps a valid selection", async () => {
+    store.getItem.mockImplementation(async (key: string) => key === "ram-naam-jap-v1"
+      ? JSON.stringify({totalJap: 500, naam: "shiv", customNaam: "  Sai  "}) : null);
+    const loaded = await loadData(initialData("2026-12-06"));
+    expect(loaded.naamTotals).toEqual({ram: 500});
+    expect(loaded.naam).toBe("shiv");
+    expect(loaded.customNaam).toBe("Sai");
+  });
+  it("rejects an unknown naam id", async () => {
+    store.getItem.mockImplementation(async (key: string) => key === "ram-naam-jap-v1"
+      ? JSON.stringify({totalJap: 1, naam: "bogus"}) : null);
+    expect((await loadData(initialData("2026-12-06"))).naam).toBe("ram");
+  });
+});

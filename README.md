@@ -74,3 +74,7 @@ Icons live in `assets/`: `icon.png`, `adaptive-icon.png` (+ monochrome for Andro
 ## Progress extras
 
 The Progress tab also shows current and longest streak, average jap per active day (last 30 days) and a one-tap **Share** button for today's jap.
+
+## Choose which Naam to chant
+
+Tap the name at the top-left of the home screen to open the picker: Ram, Sita-Ram, Radha, Krishna, Radhe Krishna, Hare Krishna Maha Mantra, Shiv, Hanuman, Ganesh, Durga, Narayan, or **your own name/mantra** (up to 16 characters). The mala centre, home tag, Always-On screen, reminders and share text all follow your choice. Daily totals, goal and streak count every name together; the Progress tab shows a per-name breakdown. Jap recorded before this feature is counted as Ram Naam.

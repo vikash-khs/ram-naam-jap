@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import {normalizeReminderTime} from "./calculations";
+import {isNaamId, cleanCustomNaam, normalizeNaamTotals} from "./naams";
 export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[]};
 export type Session = {id:string;start:number;end:number;planned:number;minutes:number};
 export type AppData = {
@@ -8,13 +9,15 @@ export type AppData = {
   vibration:boolean;note:string;language:"hi"|"en";onboardingComplete:boolean;malaSize:27|54|108|216;reduceMotion:boolean;distractionFree:boolean;highContrast:boolean;meditationSound:boolean;days:Record<string,DayRecord>;sessions:Session[];
   photo:string|null;maharajPhotoUris:Record<string,string>;dohaIndex:number;milestoneDates:string[];milestoneHistory:{total:number;date:string}[];
   reminderEnabled:boolean;reminderHour:number;reminderMinute:number;
+  naam:string;customNaam:string;lastNaam:string;naamTotals:Record<string,number>;
 };
 const KEY="ram-naam-jap-v1";
 const OWNER_KEY=KEY+"-owner-uid";
 const userKey=(uid:string)=>KEY+":"+uid;
 export const initialData=(date:string):AppData=>({
   totalJap:0,todayKey:date,todayJap:0,beadIndex:0,malasToday:0,streak:0,lastActive:"",
-  dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,meditationSound:true,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[],reminderEnabled:false,reminderHour:5,reminderMinute:0
+  dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,meditationSound:true,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[],reminderEnabled:false,reminderHour:5,reminderMinute:0,
+  naam:"ram",customNaam:"",lastNaam:"ram",naamTotals:{}
 });
 function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -48,6 +51,11 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
     dohaIndex:number(raw.dohaIndex,fallback.dohaIndex),
     milestoneDates:Array.isArray(raw.milestoneDates)?raw.milestoneDates.filter(x=>typeof x==="string"):[],
     milestoneHistory:Array.isArray(raw.milestoneHistory)?raw.milestoneHistory.filter(x=>x&&typeof x.total==="number"&&typeof x.date==="string"):[],
+    naam:isNaamId(raw.naam)?raw.naam:"ram",
+    customNaam:cleanCustomNaam(raw.customNaam),
+    lastNaam:isNaamId(raw.lastNaam)?raw.lastNaam:"ram",
+    // Jap recorded before name selection existed was all Ram Naam.
+    naamTotals:(()=>{const t=normalizeNaamTotals(raw.naamTotals);const total=number(raw.totalJap,0);return Object.keys(t).length===0&&total>0?{ram:total}:t;})(),
     reminderEnabled:typeof raw.reminderEnabled==="boolean"?raw.reminderEnabled:false,
     ...(()=>{const r=normalizeReminderTime(raw.reminderHour,raw.reminderMinute);return {reminderHour:r.hour,reminderMinute:r.minute};})()
   };

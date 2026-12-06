@@ -13,6 +13,7 @@ type Props = {
   malasToday: number;
   goalJap: number;
   vibration?: boolean;
+  naamLabel?: string;
   onTap: () => void;
   onClose: () => void;
 };
@@ -37,7 +38,7 @@ const timeText = () => {
  * - Tap anywhere (or press a volume key while the phone is locked) to count.
  * - Brightens briefly after each count, then fades back to dim.
  */
-export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJap, vibration = true, onTap, onClose}: Props) {
+export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJap, vibration = true, naamLabel = "राम", onTap, onClose}: Props) {
   const [clock, setClock] = useState(timeText());
   const [offset, setOffset] = useState({x: 0, y: 0});
   const [lit, setLit] = useState(false);
@@ -118,7 +119,7 @@ export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJ
       <View style={[styles.center, {transform: [{translateX: offset.x}, {translateY: offset.y}]}]}>
         <Text style={[styles.clock, {color: soft}]}>{clock}</Text>
         <Text style={[styles.date, {color: soft}]}>{dateText()}</Text>
-        <Text style={[styles.ram, {color: main}]}>राम</Text>
+        <Text style={[styles.ram, {color: main, textAlign: "center"}]}>{naamLabel}</Text>
         <Text style={[styles.count, {color: main}]}>{bead}</Text>
         <Text style={[styles.sub, {color: soft}]}>/ {malaSize}</Text>
         <Text style={[styles.meta, {color: soft}]}>
