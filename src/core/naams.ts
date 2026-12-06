@@ -26,7 +26,7 @@ export const NAAMS: NaamInfo[] = [
   {id: "krishna", mark: "कृष्ण", center: "कृष्ण", title: "कृष्ण नाम", tag: "हरे कृष्ण", english: "Krishna"},
   {id: "radhakrishna", mark: "राधे", center: "राधे कृष्ण", title: "राधे कृष्ण नाम", tag: "राधे राधे कृष्ण", english: "Radhe Krishna"},
   {id: "mahamantra", mark: "हरे", center: "हरे राम\nहरे कृष्ण", title: "हरे कृष्ण महामंत्र", tag: "हरे कृष्ण महामंत्र", english: "Hare Krishna Maha Mantra"},
-  {id: "shiv", mark: "शिव", center: "शिव", title: "शिव नाम", tag: "ॐ नमः शिवाय", english: "Shiv"},
+  {id: "shiv", mark: "शिव", center: "साम्ब\nसदाशिव", title: "साम्ब सदाशिव", tag: "साम्ब सदाशिव साम्ब सदाशिव", english: "Sambh Sadashiv"},
   {id: "hanuman", mark: "हनु", center: "हनुमान", title: "हनुमान नाम", tag: "जय बजरंग बली", english: "Hanuman"},
   {id: "ganesh", mark: "गणेश", center: "गणेश", title: "गणेश नाम", tag: "गणपति बप्पा मोरया", english: "Ganesh"},
   {id: "durga", mark: "दुर्गा", center: "दुर्गा", title: "दुर्गा नाम", tag: "जय माता दी", english: "Durga"},
