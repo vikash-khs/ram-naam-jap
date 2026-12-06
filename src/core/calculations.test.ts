@@ -28,3 +28,19 @@ describe("reminder time helpers", () => {
     expect(formatClock(5, 0)).toBe("05:00");
   });
 });
+
+import {lastNDays, heatLevel} from "./calculations";
+describe("heatmap helpers", () => {
+  it("returns n days oldest first and uses live todayJap for today", () => {
+    const now = new Date(2026, 11, 6);
+    const out = lastNDays({"2026-12-05": {jap: 50}, "2026-12-06": {jap: 10}}, 3, now, 40);
+    expect(out.map(d => d.key)).toEqual(["2026-12-04", "2026-12-05", "2026-12-06"]);
+    expect(out.map(d => d.jap)).toEqual([0, 50, 40]);
+  });
+  it("buckets progress against the goal", () => {
+    expect(heatLevel(0, 100)).toBe(0);
+    expect(heatLevel(10, 100)).toBe(1);
+    expect(heatLevel(60, 100)).toBe(2);
+    expect(heatLevel(100, 100)).toBe(3);
+  });
+});

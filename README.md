@@ -62,3 +62,7 @@ Note: Android does not let third-party apps draw on the system's real Always-On 
 ## Daily jap reminder
 
 Settings → **दैनिक जप स्मरण** turns on a repeating daily notification (default 05:00, adjustable in 30-minute steps). The meditation timer only cancels its own bell, so it never removes your reminder. Android may delay notifications under aggressive battery saving, so exclude the app from battery optimisation on Xiaomi/Oppo/Vivo phones.
+
+## Progress heatmap
+
+The **प्रगति** tab shows the last 35 days as a weekday-aligned heatmap. Darker cells mean you got closer to (or reached) your daily goal; today is outlined.

@@ -16,7 +16,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -677,7 +677,7 @@ function AppShell(){
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="एक राम नाम जप जोड़ें" onPress={handleJapTap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="पिछला जाप वापस लें" onPress={undo} style={s.undoLink}><Text style={s.undoText}>↶  पिछला जाप वापस लें</Text></Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel="एओडी जप मोड खोलें" onPress={()=>setAod(true)} style={s.undoLink}><Text style={s.undoText}>🌙  एओडी जप मोड (स्क्रीन बंद जैसी, फिर भी जाप)</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="एओडी जप मोड खोलें" accessibilityHint="स्क्रीन लगभग बंद दिखेगी, फिर भी टैप या वॉल्यूम बटन से जाप गिना जाएगा" onPress={()=>setAod(true)} style={{marginTop:12,alignSelf:"center",paddingVertical:10,paddingHorizontal:20,borderRadius:999,borderWidth:1,borderColor:"rgba(255,248,237,0.35)",backgroundColor:"rgba(255,248,237,0.08)"}}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>🌙  एओडी जप मोड  ·  स्क्रीन बंद जैसी, फिर भी जाप</Text></Pressable>
           {data.distractionFree&&<Pressable accessibilityRole="button" onPress={()=>setData(d=>({...d,distractionFree:false}))} style={s.undoLink}><Text style={s.undoText}>{t(data.language,"focusOff")}</Text></Pressable>}
         </LinearGradient>
 
@@ -856,6 +856,28 @@ function AppShell(){
               <Text style={[s.barDay,{color:c.muted}]}>{d.key.slice(8)}</Text>
             </View>;
           })}</View>
+        </Card>
+        <Card><SectionTitle children="पिछले 35 दिन" sub="गहरा रंग = लक्ष्य के निकट या पूर्ण"/>
+          {(()=>{
+            const goalJap=data.dailyGoal*(data.malaSize||108);
+            const cells=lastNDays(data.days,35,new Date(),data.todayJap);
+            const active=cells.filter(x=>x.jap>0).length;
+            const hit=cells.filter(x=>heatLevel(x.jap,goalJap)===3).length;
+            const opacity=[0,0.28,0.6,1];
+            return <>
+              <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}>{WEEKDAY_HI.map((w,i)=><Text key={i} style={{width:"13%",textAlign:"center",fontSize:11,color:c.muted}}>{w}</Text>)}</View>
+              <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}} accessibilityLabel={"पिछले 35 दिनों में "+active+" दिन जप हुआ, "+hit+" दिन लक्ष्य पूर्ण"}>
+                {Array.from({length:cells[0].weekday}).map((_,i)=><View key={"pad"+i} style={{width:"13%",aspectRatio:1,marginBottom:6}}/>)}
+                {cells.map(cell=>{
+                  const lvl=heatLevel(cell.jap,goalJap);
+                  return <View key={cell.key} style={{width:"13%",aspectRatio:1,marginBottom:6,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",borderWidth:cell.key===cells[cells.length-1].key?1.5:0,borderColor:c.accent}}>
+                    <View style={{flex:1,backgroundColor:c.gold,opacity:opacity[lvl]}}/>
+                  </View>;
+                })}
+              </View>
+              <Text style={[s.helperText,{color:c.muted,marginTop:4}]}>{active} दिन जप किया  ·  {hit} दिन लक्ष्य पूर्ण</Text>
+            </>;
+          })()}
         </Card>
         <Card><SectionTitle children="आपका सर्वश्रेष्ठ दिन" sub="अब तक का सबसे अधिक जाप"/>
           <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>जाप</Text></Text>

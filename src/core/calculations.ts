@@ -30,3 +30,22 @@ export function shiftReminderTime(hour:number,minute:number,deltaMinutes:number)
   return {hour:Math.floor(total/60),minute:total%60};
 }
 export const formatClock=(hour:number,minute:number)=>String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0");
+
+/** The last n days ending today (oldest first) with jap counts, for consistency heatmaps. */
+export function lastNDays(days:Record<string,{jap:number}|undefined>,n:number,now:Date,todayJap:number){
+  const out:{key:string;jap:number;weekday:number}[]=[];
+  for(let i=n-1;i>=0;i--){
+    const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i);
+    const key=dayKey(d);
+    const stored=days[key]?.jap||0;
+    out.push({key,jap:i===0?Math.max(stored,todayJap):stored,weekday:d.getDay()});
+  }
+  return out;
+}
+/** 0 = none, 1 = under half the goal, 2 = under the goal, 3 = goal reached. */
+export function heatLevel(jap:number,goalJap:number){
+  if(jap<=0)return 0;
+  const r=jap/Math.max(1,goalJap);
+  return r>=1?3:r>=0.5?2:1;
+}
+export const WEEKDAY_HI=["र","सो","मं","बु","गु","शु","श"];
