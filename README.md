@@ -46,3 +46,15 @@ Public privacy and account-deletion pages live under `public/`; deploy Firebase 
 ## UI refresh branch
 
 The `ui/serene-jap-experience` branch contains a focused first-pass polish of the jap home screen: calmer spacing, a clearer visual hierarchy around the mala, a more compact daily-goal card, and a consistent animated tab transition. Existing accessibility settings (including Reduce Motion), offline storage, counting, undo, and backup flows are intentionally preserved. Review the branch and run the Android workflow before merging.
+
+## Always-On jap mode (AOD-style)
+
+Open it from the home screen via **🌙 एओडी जप मोड**. It shows a pure-black, very dim clock + counter that you can tap to count.
+
+- Shows over the lock screen (`showWhenLocked`) and keeps the screen awake while open.
+- **Volume Up / Down count a jap while the phone is locked** (normal volume behaviour when unlocked).
+- Lowest window brightness, deeper dimming after 10s idle, light haptic per count, success buzz on mala completion.
+- Position drifts every minute to avoid OLED burn-in; auto-exits after 30 min idle to save battery.
+- Long-press the bottom hint (or press Back) to close.
+
+Note: Android does not let third-party apps draw on the system's real Always-On Display, so this mode keeps the screen on at minimum brightness instead. Best used while charging. Requires a fresh build (`expo prebuild` applies `plugins/withLockScreenJap.js`).

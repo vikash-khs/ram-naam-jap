@@ -23,6 +23,7 @@ import {googleAuthErrorMessage} from "./core/googleAuthMessages";
 import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
 import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
+import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
 import {prepareNotifications, scheduleBell} from "./core/notifications";
@@ -57,6 +58,7 @@ function AppShell(){
   const [data,setData]=useState<AppData>(initialData(today));
   const [ready,setReady]=useState(false);
   const [tab,setTab]=useState("साधना");
+  const [aod,setAod]=useState(false);
   const [session,setSession]=useState<Running|null>(null);
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
@@ -590,6 +592,7 @@ function AppShell(){
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
+    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} onTap={tap} onClose={()=>setAod(false)}/>}
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
         <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.brandLottie}/><Text style={s.brandRam}>राम</Text></View>
@@ -665,6 +668,7 @@ function AppShell(){
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="एक राम नाम जप जोड़ें" onPress={handleJapTap} style={s.heroAction}><Text style={s.heroActionText}>जप करें  ·  एक नाम और जोड़ें  →</Text></Pressable>
           <Pressable accessibilityRole="button" accessibilityLabel="पिछला जाप वापस लें" onPress={undo} style={s.undoLink}><Text style={s.undoText}>↶  पिछला जाप वापस लें</Text></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="एओडी जप मोड खोलें" onPress={()=>setAod(true)} style={s.undoLink}><Text style={s.undoText}>🌙  एओडी जप मोड (स्क्रीन बंद जैसी, फिर भी जाप)</Text></Pressable>
           {data.distractionFree&&<Pressable accessibilityRole="button" onPress={()=>setData(d=>({...d,distractionFree:false}))} style={s.undoLink}><Text style={s.undoText}>{t(data.language,"focusOff")}</Text></Pressable>}
         </LinearGradient>
 

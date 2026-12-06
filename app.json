@@ -14,7 +14,8 @@
           "photosPermission": "हनुमान जी की फोटो चुनने के लिए गैलरी की अनुमति दें।"
         }
       ],
-      "react-native-nitro-google-signin"
+      "react-native-nitro-google-signin",
+      "./plugins/withLockScreenJap"
     ],
     "android": {
       "package": "com.ramnaamsadhana.jap",
