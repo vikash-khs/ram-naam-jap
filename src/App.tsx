@@ -16,7 +16,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, targetStats, MALA} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -26,7 +26,7 @@ import {t} from "./core/i18n";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell} from "./core/notifications";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder} from "./core/notifications";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
@@ -138,6 +138,15 @@ function AppShell(){
     const loaded=await loadData(initialData(dayKey(new Date())));
     setData(loaded);setReady(true);await prepareNotifications();
   })()},[]);
+  useEffect(()=>{
+    if(!ready)return;
+    (async()=>{
+      try{
+        if(data.reminderEnabled)await scheduleDailyReminder(data.reminderHour,data.reminderMinute,data.language);
+        else await cancelDailyReminder();
+      }catch{}
+    })();
+  },[ready,data.reminderEnabled,data.reminderHour,data.reminderMinute,data.language]);
   useEffect(()=>{
     if(!auth){setAuthReady(true);return;}
     return onAuthStateChanged(auth,user=>{
@@ -446,7 +455,7 @@ function AppShell(){
   const pauseMeditation=async()=>{
     if(!session)return;
     setSession({...session,pausedAt:Date.now(),elapsedBefore:elapsed});
-    const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync();
+    await cancelBell();
   };
   const resumeMeditation=async()=>{
     if(!session)return;
@@ -458,7 +467,7 @@ function AppShell(){
     if(!session)return;
     const end=Date.now(),mins=Math.floor(elapsed/60000);
     setData(d=>({...d,sessions:[{id:String(end),start:session.start,end,planned:session.planned,minutes:mins},...d.sessions]}));
-    const n=await import("expo-notifications");await n.cancelAllScheduledNotificationsAsync();setSession(null);
+    await cancelBell();setSession(null);
   };
   const exportData=async()=>{
     if(!FileSystem.documentDirectory){Alert.alert("त्रुटि","Backup storage उपलब्ध नहीं है।");return;}
@@ -592,7 +601,7 @@ function AppShell(){
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
-    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} onTap={tap} onClose={()=>setAod(false)}/>}
+    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} onTap={tap} onClose={()=>setAod(false)}/>}
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
         <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.brandLottie}/><Text style={s.brandRam}>राम</Text></View>
@@ -882,6 +891,15 @@ function AppShell(){
           <Text style={[s.settingLabel,{color:c.ink}]}>रंग रूप</Text>
           <View style={s.chipsRow}>{(["system","light","dark"] as const).map(v=><Chip key={v} label={v==="system"?"Auto":v==="light"?"Light":"Dark"} active={data.theme===v} onPress={()=>setData(d=>({...d,theme:v}))}/>)}</View>
           <Pressable accessibilityRole="switch" accessibilityLabel="ध्यान पूर्ण होने पर ध्वनि" accessibilityState={{checked:data.meditationSound}} onPress={()=>setData(d=>({...d,meditationSound:!d.meditationSound}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>ध्यान पूर्ण होने पर ध्वनि</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.meditationSound?"ON":"OFF"}</Text></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel="दैनिक जप स्मरण" accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>दैनिक जप स्मरण</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.reminderEnabled?"ON":"OFF"}</Text></Pressable>
+          {data.reminderEnabled&&<View style={[s.settingToggle,{borderColor:c.line}]}>
+            <Text style={{color:c.ink,fontWeight:"700"}}>स्मरण समय</Text>
+            <View style={{flexDirection:"row",alignItems:"center"}}>
+              <Pressable accessibilityRole="button" accessibilityLabel="स्मरण समय 30 मिनट पहले करें" hitSlop={10} onPress={()=>setData(d=>({...d,...(()=>{const r=shiftReminderTime(d.reminderHour,d.reminderMinute,-30);return {reminderHour:r.hour,reminderMinute:r.minute};})()}))}><Text style={{color:c.gold,fontWeight:"800",fontSize:22,paddingHorizontal:12}}>−</Text></Pressable>
+              <Text style={{color:c.ink,fontWeight:"800",fontSize:16,minWidth:56,textAlign:"center"}}>{formatClock(data.reminderHour,data.reminderMinute)}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel="स्मरण समय 30 मिनट बाद करें" hitSlop={10} onPress={()=>setData(d=>({...d,...(()=>{const r=shiftReminderTime(d.reminderHour,d.reminderMinute,30);return {reminderHour:r.hour,reminderMinute:r.minute};})()}))}><Text style={{color:c.gold,fontWeight:"800",fontSize:22,paddingHorizontal:12}}>+</Text></Pressable>
+            </View>
+          </View>}
           <Pressable accessibilityRole="switch" accessibilityLabel="स्पर्श कंपन" accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>हनुमान जी का चित्र</Text>

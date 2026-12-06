@@ -58,3 +58,7 @@ Open it from the home screen via **🌙 एओडी जप मोड**. It show
 - Long-press the bottom hint (or press Back) to close.
 
 Note: Android does not let third-party apps draw on the system's real Always-On Display, so this mode keeps the screen on at minimum brightness instead. Best used while charging. Requires a fresh build (`expo prebuild` applies `plugins/withLockScreenJap.js`).
+
+## Daily jap reminder
+
+Settings → **दैनिक जप स्मरण** turns on a repeating daily notification (default 05:00, adjustable in 30-minute steps). The meditation timer only cancels its own bell, so it never removes your reminder. Android may delay notifications under aggressive battery saving, so exclude the app from battery optimisation on Xiaomi/Oppo/Vivo phones.

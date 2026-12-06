@@ -17,3 +17,16 @@ export function targetStats(total:number, now:Date, dailyGoal:number) {
   const projected = total + dailyGoal*MALA*daysLeft;
   return {percent:Math.min(100,total/CRORE*100),remaining,daysLeft,neededPerDay,neededMalasPerDay:Math.ceil(neededPerDay/MALA),projected,shortfall:projected<CRORE};
 }
+
+/** Normalise a reminder time to a valid hour/minute (30-minute steps are applied by the UI). */
+export function normalizeReminderTime(hour:unknown,minute:unknown,fallback={hour:5,minute:0}){
+  const h=typeof hour==="number"&&Number.isFinite(hour)?Math.floor(hour):fallback.hour;
+  const m=typeof minute==="number"&&Number.isFinite(minute)?Math.floor(minute):fallback.minute;
+  return {hour:Math.min(23,Math.max(0,h)),minute:Math.min(59,Math.max(0,m))};
+}
+/** Shift a reminder time by delta minutes, wrapping around midnight. */
+export function shiftReminderTime(hour:number,minute:number,deltaMinutes:number){
+  const total=((hour*60+minute+deltaMinutes)%1440+1440)%1440;
+  return {hour:Math.floor(total/60),minute:total%60};
+}
+export const formatClock=(hour:number,minute:number)=>String(hour).padStart(2,"0")+":"+String(minute).padStart(2,"0");
