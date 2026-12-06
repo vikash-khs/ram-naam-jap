@@ -49,3 +49,24 @@ export function heatLevel(jap:number,goalJap:number){
   return r>=1?3:r>=0.5?2:1;
 }
 export const WEEKDAY_HI=["र","सो","मं","बु","गु","शु","श"];
+
+/** Longest run of consecutive days with any jap, across all recorded days (plus live todayJap). */
+export function longestStreak(days:Record<string,{jap:number}|undefined>,todayKey:string,todayJap:number){
+  const keys=new Set(Object.keys(days).filter(k=>(days[k]?.jap||0)>0));
+  if(todayJap>0)keys.add(todayKey);
+  const sorted=[...keys].sort();
+  let best=0,run=0,prev:Date|null=null;
+  for(const k of sorted){
+    const [y,m,d]=k.split("-").map(Number);
+    const cur=new Date(y,m-1,d);
+    run=prev&&Math.round((cur.getTime()-prev.getTime())/86400000)===1?run+1:1;
+    best=Math.max(best,run);
+    prev=cur;
+  }
+  return best;
+}
+/** Average jap per active day over the last n days (0 if none). */
+export function averageActive(cells:{jap:number}[]){
+  const active=cells.filter(c=>c.jap>0);
+  return active.length?Math.round(active.reduce((t,c)=>t+c.jap,0)/active.length):0;
+}

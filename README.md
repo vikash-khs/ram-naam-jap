@@ -66,3 +66,11 @@ Settings → **दैनिक जप स्मरण** turns on a repeating dai
 ## Progress heatmap
 
 The **प्रगति** tab shows the last 35 days as a weekday-aligned heatmap. Darker cells mean you got closer to (or reached) your daily goal; today is outlined.
+
+## App icon and branding
+
+Icons live in `assets/`: `icon.png`, `adaptive-icon.png` (+ monochrome for Android 13 themed icons), `splash-icon.png` and a white `notification-icon.png`. They are wired up in `app.json` and applied at `expo prebuild`.
+
+## Progress extras
+
+The Progress tab also shows current and longest streak, average jap per active day (last 30 days) and a one-tap **Share** button for today's jap.

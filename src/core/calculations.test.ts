@@ -44,3 +44,16 @@ describe("heatmap helpers", () => {
     expect(heatLevel(100, 100)).toBe(3);
   });
 });
+
+import {longestStreak, averageActive} from "./calculations";
+describe("streak helpers", () => {
+  it("finds the longest consecutive run including today", () => {
+    const days = {"2026-12-01": {jap: 5}, "2026-12-02": {jap: 5}, "2026-12-03": {jap: 0}, "2026-12-04": {jap: 9}, "2026-12-05": {jap: 9}};
+    expect(longestStreak(days, "2026-12-06", 1)).toBe(3);
+    expect(longestStreak({}, "2026-12-06", 0)).toBe(0);
+  });
+  it("averages only active days", () => {
+    expect(averageActive([{jap: 0}, {jap: 100}, {jap: 200}])).toBe(150);
+    expect(averageActive([{jap: 0}])).toBe(0);
+  });
+});

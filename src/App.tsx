@@ -16,7 +16,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, longestStreak, averageActive} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -857,6 +857,12 @@ function AppShell(){
             </View>;
           })}</View>
         </Card>
+        <View style={s.metricGrid}>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>वर्तमान क्रम</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.streak)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>दिन</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>सबसे लंबा क्रम</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(Math.max(data.streak,longestStreak(data.days,data.todayKey,data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>दिन</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>औसत / सक्रिय दिन</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(averageActive(lastNDays(data.days,30,new Date(),data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>कुल जाप</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.totalJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>नाम</Text></Card>
+        </View>
         <Card><SectionTitle children="पिछले 35 दिन" sub="गहरा रंग = लक्ष्य के निकट या पूर्ण"/>
           {(()=>{
             const goalJap=data.dailyGoal*(data.malaSize||108);
@@ -883,6 +889,7 @@ function AppShell(){
           <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>जाप</Text></Text>
           <Text style={[s.helperText,{color:c.muted}]}>आपकी निरंतरता ही आपकी उपलब्धि है।</Text>
         </Card>
+        <Pressable accessibilityRole="button" accessibilityLabel="अपनी साधना साझा करें" onPress={()=>{void Share.share({message:"🙏 राम राम! आज मैंने "+en(data.todayJap)+" राम नाम जप किया।\nकुल जाप: "+en(data.totalJap)+"  ·  निरंतरता: "+data.streak+" दिन\nजय श्री राम 🚩"}).catch(()=>{});}} style={{alignSelf:"center",marginTop:4,marginBottom:12,paddingVertical:12,paddingHorizontal:28,borderRadius:999,backgroundColor:c.gold}}><Text style={{color:"#201B42",fontWeight:"800"}}>📤  अपनी साधना साझा करें</Text></Pressable>
       </>}
 
       {tab==="अधिक"&&<>
