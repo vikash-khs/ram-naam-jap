@@ -1267,7 +1267,7 @@ const s=StyleSheet.create({
   malaGuruBead:{position:"absolute",left:115,top:6,width:20,height:20,borderRadius:10,backgroundColor:"#D9A441",borderWidth:1.5,borderColor:"#FFE3A3",shadowColor:"#7A4A10",shadowOpacity:0.6,shadowRadius:5,elevation:5},
   malaGuruBeadHighlight:{width:6,height:6,borderRadius:3,backgroundColor:"#FFF3CF",position:"absolute",left:4,top:3},
   malaTap:{width:168,height:168,borderRadius:100,backgroundColor:"rgba(13,20,48,0.72)",borderWidth:1,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center",shadowColor:"#000",shadowOpacity:.35,shadowRadius:22,elevation:8},
-  malaTapHint:{fontSize:8,color:"rgba(255,248,237,0.62)",letterSpacing:1.7,fontWeight:"800"},
+  malaTapHint:{fontSize:10,color:"rgba(255,248,237,0.66)",letterSpacing:1.2,fontWeight:"700"},
   malaRam:{fontSize:51,color:"#F8CE86",lineHeight:66},
   malaNumber:{fontSize:20,color:"#FFF7E9",fontWeight:"800",marginTop:1},
   malaDenom:{fontSize:11,color:"rgba(255,248,237,0.58)",fontWeight:"500"},

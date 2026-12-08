@@ -129,3 +129,14 @@ When today's count reaches your daily goal, a short notice and a success vibrati
 ## Home-screen widget
 
 Long-press your home screen → Widgets → **राम नाम जप**. It shows today's jap like a step counter, your goal progress, malas and streak, follows your chosen name and language, resets at midnight (refreshes at least every 30 minutes), and opens the app when tapped. The app updates it a moment after each jap.
+
+## Google Play
+
+See [PLAY_STORE.md](PLAY_STORE.md) for the full checklist. The **Build Play Store release (AAB)** workflow (run by hand from Actions) builds a signed `.aab` using the `ANDROID_UPLOAD_KEYSTORE_BASE64` and `ANDROID_UPLOAD_STORE_PASSWORD` repository secrets.
+
+## Streaks and badges
+
+- Evening 8 pm reminder, only on days with no jap yet (Settings → Jap; on by default).
+- Streak celebrations at 7, 21, 40, 108 and 365 days; the streak can be hidden in Settings.
+- Big-day badges for 10K, 20K, 30K, 40K and 50K jap in a single day, with a celebration and a Progress card.
+- The header cloud icon shows Google sync status; the app also re-syncs every time it is opened.

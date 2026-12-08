@@ -1,4 +1,4 @@
-import {familyFor} from "./AppText";
+import {familyFor, hasDevanagari} from "./AppText";
 describe("familyFor", () => {
   it("maps font weights to Google Sans files", () => {
     expect(familyFor(undefined)).toBe("GoogleSans_400Regular");
@@ -7,5 +7,14 @@ describe("familyFor", () => {
     expect(familyFor("600")).toBe("GoogleSans_600SemiBold");
     expect(familyFor("800")).toBe("GoogleSans_700Bold");
     expect(familyFor("bold")).toBe("GoogleSans_700Bold");
+  });
+});
+
+describe("hasDevanagari", () => {
+  it("detects Hindi text in plain and mixed children", () => {
+    expect(hasDevanagari("जप के लिए दबाएँ")).toBe(true);
+    expect(hasDevanagari(["54", " / ", "माला"])).toBe(true);
+    expect(hasDevanagari("Tap to chant")).toBe(false);
+    expect(hasDevanagari(42)).toBe(false);
   });
 });

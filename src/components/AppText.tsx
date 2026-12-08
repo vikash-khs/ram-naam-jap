@@ -28,8 +28,18 @@ function withFont(style: TextProps["style"]) {
   return [style, {fontFamily: familyFor(flat.fontWeight), fontWeight: "normal" as const}];
 }
 
-export const Text = React.forwardRef<RNText, TextProps>(function Text({style, ...rest}, ref) {
-  return <RNText ref={ref} {...rest} style={withFont(style)} />;
+const DEVANAGARI = /[\u0900-\u097F]/;
+/** True when any plain-text child contains Hindi (Devanagari) letters. */
+export function hasDevanagari(children: React.ReactNode): boolean {
+  if (typeof children === "string") return DEVANAGARI.test(children);
+  if (Array.isArray(children)) return children.some(hasDevanagari);
+  return false;
+}
+
+/** Letter-spacing pulls apart joined Hindi letters (conjuncts and vowel signs), so it is dropped for Hindi text. */
+export const Text = React.forwardRef<RNText, TextProps>(function Text({style, children, ...rest}, ref) {
+  const styled = withFont(style);
+  return <RNText ref={ref} {...rest} style={hasDevanagari(children) ? [styled, {letterSpacing: 0}] : styled}>{children}</RNText>;
 });
 
 export const TextInput = React.forwardRef<RNTextInput, TextInputProps>(function TextInput({style, ...rest}, ref) {
