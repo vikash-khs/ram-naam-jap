@@ -184,11 +184,13 @@ function AppShell(){
     return()=>clearTimeout(timer);
   },[ready,data.todayKey,data.todayJap,data.malasToday,data.dailyGoal,data.malaSize,data.streak,data.showStreak,info.title,data.language]);
   const focusOpen=!!session&&data.meditateWithMala;
-  focusRef.current=focusOpen;
-  useEffect(()=>{setQuietMode(focusOpen);},[focusOpen]);
+  // Any running meditation (with mala or timer only) is a no-disturbance time.
+  const meditating=!!session;
+  focusRef.current=meditating;
+  useEffect(()=>{setQuietMode(meditating);},[meditating]);
   // After the session (and its completion screen) closes, show what was held back: the biggest celebration, then one notice.
   useEffect(()=>{
-    if(focusOpen||meditationCompleted)return;
+    if(meditating||meditationCompleted)return;
     const held=heldCelebrations.current;heldCelebrations.current=[];
     const toasts=heldToasts.current;heldToasts.current=[];
     if(held.length){
@@ -196,7 +198,7 @@ function AppShell(){
       const best=held.reduce((a,b)=>rank[b.kind]>rank[a.kind]||(rank[b.kind]===rank[a.kind]&&b.value>a.value)?b:a);
       setCelebrationKind(best.kind);setCelebration(best.value);
     }else if(toasts.length)showToast(toasts[toasts.length-1]);
-  },[focusOpen,meditationCompleted]);
+  },[meditating,meditationCompleted]);
   useEffect(()=>{
     if(!focusOpen)return;
     void activateKeepAwakeAsync("meditation-focus").catch(()=>{});
