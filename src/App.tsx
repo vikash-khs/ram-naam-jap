@@ -33,7 +33,7 @@ import {NAAMS, naamInfo, naamTheme, centerFontSize, bumpNaam, cleanCustomNaam, C
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder} from "./core/notifications";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder, setQuietMode} from "./core/notifications";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
@@ -75,7 +75,11 @@ function AppShell(){
   const [addDraft,setAddDraft]=useState("");
   const [toast,setToast]=useState<{text:string;undo?:()=>void}|null>(null);
   const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const focusRef=useRef(false);
+  const heldToasts=useRef<string[]>([]);
   const showToast=(text:string,undo?:()=>void)=>{
+    // During a meditation session nothing pops up; a notice without Undo waits until the session ends.
+    if(focusRef.current){if(!undo)heldToasts.current.push(text);return;}
     if(toastTimer.current)clearTimeout(toastTimer.current);
     setToast({text,undo});
     toastTimer.current=setTimeout(()=>setToast(null),undo?5000:3200);
@@ -86,7 +90,11 @@ function AppShell(){
   const [medChoice,setMedChoice]=useState(24);
   const [celebration,setCelebration]=useState<number|null>(null);
   const [celebrationKind,setCelebrationKind]=useState<"total"|"day"|"streak">("total");
-  const celebrate=(kind:"total"|"day"|"streak",value:number)=>{setCelebrationKind(kind);setCelebration(value);};
+  const heldCelebrations=useRef<{kind:"total"|"day"|"streak";value:number}[]>([]);
+  const celebrate=(kind:"total"|"day"|"streak",value:number)=>{
+    if(focusRef.current){heldCelebrations.current.push({kind,value});return;}
+    setCelebrationKind(kind);setCelebration(value);
+  };
   const [meditationCompleted,setMeditationCompleted]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
@@ -176,6 +184,19 @@ function AppShell(){
     return()=>clearTimeout(timer);
   },[ready,data.todayKey,data.todayJap,data.malasToday,data.dailyGoal,data.malaSize,data.streak,data.showStreak,info.title,data.language]);
   const focusOpen=!!session&&data.meditateWithMala;
+  focusRef.current=focusOpen;
+  useEffect(()=>{setQuietMode(focusOpen);},[focusOpen]);
+  // After the session (and its completion screen) closes, show what was held back: the biggest celebration, then one notice.
+  useEffect(()=>{
+    if(focusOpen||meditationCompleted)return;
+    const held=heldCelebrations.current;heldCelebrations.current=[];
+    const toasts=heldToasts.current;heldToasts.current=[];
+    if(held.length){
+      const rank={day:3,streak:2,total:1} as const;
+      const best=held.reduce((a,b)=>rank[b.kind]>rank[a.kind]||(rank[b.kind]===rank[a.kind]&&b.value>a.value)?b:a);
+      setCelebrationKind(best.kind);setCelebration(best.value);
+    }else if(toasts.length)showToast(toasts[toasts.length-1]);
+  },[focusOpen,meditationCompleted]);
   useEffect(()=>{
     if(!focusOpen)return;
     void activateKeepAwakeAsync("meditation-focus").catch(()=>{});
@@ -1163,10 +1184,14 @@ function AppShell(){
         </Pressable>;
       })}
     </View>}
-    <Modal visible={focusOpen} animationType="slide" statusBarTranslucent onRequestClose={confirmEndSession}>
+    <Modal visible={focusOpen} animationType="slide" statusBarTranslucent onRequestClose={()=>{}}>
       <LinearGradient colors={dark?th.heroDark:th.hero} start={{x:0,y:0}} end={{x:1,y:1}} style={{flex:1,paddingTop:52,paddingBottom:34,paddingHorizontal:22,justifyContent:"space-between"}}>
         <View style={{alignItems:"center"}}>
           <Text style={{color:th.soft,fontSize:13,fontWeight:"600"}}>{info.title}  ·  {L("ध्यान","Meditation")}</Text>
+          {Platform.OS==="android"&&<Pressable accessibilityRole="button" accessibilityLabel={L("दूसरे ऐप की सूचनाएँ रोकने के लिए 'परेशान न करें' खोलें","Open Do Not Disturb to silence other apps")} onPress={()=>{Linking.sendIntent("android.settings.ZEN_MODE_SETTINGS").catch(()=>{void Linking.openSettings();});}} style={({pressed})=>[{flexDirection:"row",alignItems:"center",gap:6,marginTop:10,paddingVertical:6,paddingHorizontal:12,borderRadius:999,borderWidth:1,borderColor:th.line},pressed&&s.pressed]}>
+            <Ionicons name="notifications-off-outline" size={14} color={th.ink}/>
+            <Text style={{color:th.ink,fontSize:12,fontWeight:"600"}}>{L("दूसरे ऐप की सूचनाएँ बंद करें","Silence other apps")}</Text>
+          </Pressable>}
           <Text accessibilityLabel={L("शेष समय "+timerText,"Time remaining "+timerText)} style={{color:th.ink,fontSize:58,fontWeight:"700",marginTop:6,fontVariant:["tabular-nums"]}}>{timerText}</Text>
           <Text style={{color:th.soft,fontSize:12,fontWeight:"600"}}>{session?.pausedAt?L("विराम","Paused"):L("शेष समय","remaining")}  ·  {session?session.planned:0} {L("मिनट","min")}</Text>
           <View style={{height:6,borderRadius:3,backgroundColor:th.line,alignSelf:"stretch",marginTop:14,overflow:"hidden"}}>

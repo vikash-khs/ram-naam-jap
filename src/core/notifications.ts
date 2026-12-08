@@ -4,9 +4,15 @@ import {TONES, toneChannelId, toneNotificationSound, type MeditationTone} from "
 let foregroundBellSound=false;
 /** True when the chosen meditation tone is the phone's default sound, which the app cannot play itself. */
 export function setForegroundBellSound(on:boolean){foregroundBellSound=on;}
+let quietMode=false;
+/** While a meditation session is open, the app's own reminders stay silent (they still appear in the notification list). */
+export function setQuietMode(on:boolean){quietMode=on;}
 export async function prepareNotifications(){
   // When the app is open, the app itself plays the chosen meditation tone, so the bell notification stays quiet to avoid a double sound.
-  Notifications.setNotificationHandler({handleNotification:async n=>({shouldShowAlert:true,shouldPlaySound:n.request.identifier!==BELL_ID||foregroundBellSound,shouldSetBadge:false,shouldShowBanner:true,shouldShowList:true})});
+  Notifications.setNotificationHandler({handleNotification:async n=>{
+    const quiet=quietMode&&n.request.identifier!==BELL_ID;
+    return {shouldShowAlert:!quiet,shouldPlaySound:!quiet&&(n.request.identifier!==BELL_ID||foregroundBellSound),shouldSetBadge:false,shouldShowBanner:!quiet,shouldShowList:true};
+  }});
   const p=await Notifications.requestPermissionsAsync();
   if(p.granted&&Platform.OS==="android"){
     await Notifications.setNotificationChannelAsync("meditation-sound",{name:"Meditation bell",importance:Notifications.AndroidImportance.MAX,sound:"default",vibrationPattern:[0,500,250,800]});
