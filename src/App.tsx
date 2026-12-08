@@ -696,16 +696,22 @@ function AppShell(){
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={({pressed})=>[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line},pressed&&s.pressed]}>
       <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
     </Pressable>;
+  /** Progress ring: 36 dots on a thin track. Everything is centred on one box with no border, so dots and track line up on every phone. */
+  const RING=140,RING_R=60,DOT=7;
   const ActivityRing=({label,value,goal,color,unit}:{label:string;value:number;goal:number;color:string;unit:string})=>{
     const progress=Math.min(1,value/Math.max(1,goal));
-    return <View style={s.activityRing}>
+    const lit=Math.round(progress*36);
+    return <View accessible accessibilityLabel={label+": "+Math.round(progress*100)+"%, "+en(value)+" "+unit} style={{width:RING,height:RING,alignItems:"center",justifyContent:"center"}}>
+      <View style={{position:"absolute",left:RING/2-RING_R,top:RING/2-RING_R,width:RING_R*2,height:RING_R*2,borderRadius:RING_R,borderWidth:1.5,borderColor:c.line}}/>
       {Array.from({length:36},(_,i)=>{
-        const angle=(i/36)*Math.PI*2-Math.PI/2,r=62,x=71+Math.cos(angle)*r,y=71+Math.sin(angle)*r;
-        return <View key={i} style={{position:"absolute",left:x-3,top:y-3,width:6,height:6,borderRadius:4,backgroundColor:i<Math.round(progress*36)?color:c.line}}/>;
+        const angle=(i/36)*Math.PI*2-Math.PI/2,x=RING/2+Math.cos(angle)*RING_R,y=RING/2+Math.sin(angle)*RING_R;
+        return <View key={i} style={{position:"absolute",left:x-DOT/2,top:y-DOT/2,width:DOT,height:DOT,borderRadius:DOT/2,backgroundColor:i<lit?color:c.line}}/>;
       })}
-      <Text style={[s.activityPct,{color:c.ink}]}>{Math.min(100,Math.round(progress*100))}%</Text>
-      <Text style={[s.activityLabel,{color:c.muted}]}>{label}</Text>
-      <Text style={[s.activityValue,{color:c.ink}]}>{en(value)} {unit}</Text>
+      <View style={{width:RING_R*2-26,alignItems:"center"}}>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={[s.activityPct,{color:c.ink}]}>{Math.min(100,Math.round(progress*100))}%</Text>
+        <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.activityLabel,{color:c.muted}]}>{label}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={[s.activityValue,{color:c.ink}]}>{en(value)} {unit}</Text>
+      </View>
     </View>;
   };
   const navItems=[
@@ -970,8 +976,8 @@ function AppShell(){
         <SectionTitle children={L("आपकी साधना का सफ़र","Your sadhana journey")} sub={L("छोटे अभ्यास, गहरी शांति","Small practice, deep peace")}/>
         <View style={[s.ringsCard,{backgroundColor:c.surface,borderColor:c.line}]}>
           <View style={s.ringPair}>
-            <ActivityRing label="Jap" value={data.todayJap} goal={data.dailyGoal*malaSize} color={c.gold} unit={L("जाप","jap")}/>
-            <ActivityRing label="Dhyan" value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit={L("मिनट","min")}/>
+            <ActivityRing label={L("जप","Jap")} value={data.todayJap} goal={data.dailyGoal*malaSize} color={c.gold} unit={L("जाप","jap")}/>
+            <ActivityRing label={L("ध्यान","Dhyan")} value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit={L("मिनट","min")}/>
           </View>
           <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>{L("आज की साधना • दैनिक लक्ष्य के सापेक्ष","Today's sadhana • compared with your daily goal")}</Text>
         </View>
@@ -1398,8 +1404,7 @@ const s=StyleSheet.create({
   historyDuration:{fontSize:18,fontWeight:"900"},
   ringsCard:{borderRadius:24,borderWidth:1,padding:19,marginBottom:14},
   ringPair:{flexDirection:"row",justifyContent:"space-around",marginBottom:10},
-  activityRing:{width:139,height:139,borderRadius:72,borderWidth:8,alignItems:"center",justifyContent:"center",position:"relative"},
-  activityPct:{fontSize:25,fontWeight:"900"},
+  activityPct:{fontSize:24,fontWeight:"800"},
   activityLabel:{fontSize:11,fontWeight:"800",marginTop:2},
   activityValue:{fontSize:10,marginTop:2},
   chart:{height:170,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-around",gap:6,paddingTop:12},

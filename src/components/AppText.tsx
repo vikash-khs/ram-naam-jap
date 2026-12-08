@@ -37,11 +37,14 @@ export function hasDevanagari(children: React.ReactNode): boolean {
 }
 
 /** Letter-spacing pulls apart joined Hindi letters (conjuncts and vowel signs), so it is dropped for Hindi text. */
-export const Text = React.forwardRef<RNText, TextProps>(function Text({style, children, ...rest}, ref) {
+/** Larger system text is honoured up to 30% so cards, rings and buttons keep their shape. */
+export const MAX_FONT_SCALE = 1.3;
+
+export const Text = React.forwardRef<RNText, TextProps>(function Text({style, children, maxFontSizeMultiplier = MAX_FONT_SCALE, ...rest}, ref) {
   const styled = withFont(style);
-  return <RNText ref={ref} {...rest} style={hasDevanagari(children) ? [styled, {letterSpacing: 0}] : styled}>{children}</RNText>;
+  return <RNText ref={ref} maxFontSizeMultiplier={maxFontSizeMultiplier} {...rest} style={hasDevanagari(children) ? [styled, {letterSpacing: 0}] : styled}>{children}</RNText>;
 });
 
 export const TextInput = React.forwardRef<RNTextInput, TextInputProps>(function TextInput({style, ...rest}, ref) {
-  return <RNTextInput ref={ref} {...rest} style={withFont(style)} />;
+  return <RNTextInput ref={ref} maxFontSizeMultiplier={MAX_FONT_SCALE} {...rest} style={withFont(style)} />;
 });
