@@ -74,3 +74,33 @@ describe("goal helpers", () => {
     expect(malasRemaining(1000, 5, 108)).toBe(0);
   });
 });
+
+import {dayBadgeCounts, newDayBadges, nextDayBadge, badgeLabel, nextStreakReminder} from "./calculations";
+describe("big day badges", () => {
+  it("counts days reaching each threshold, including today live", () => {
+    const counts = dayBadgeCounts({"2026-12-01": {jap: 12000}, "2026-12-02": {jap: 31000}, "2026-12-08": {jap: 100}}, "2026-12-08", 52000);
+    expect(counts[10000]).toBe(3);
+    expect(counts[30000]).toBe(2);
+    expect(counts[50000]).toBe(1);
+  });
+  it("detects newly earned badges, including several at once", () => {
+    expect(newDayBadges(9990, 10010)).toEqual([10000]);
+    expect(newDayBadges(9000, 21000)).toEqual([10000, 20000]);
+    expect(newDayBadges(10010, 10020)).toEqual([]);
+  });
+  it("reports the next badge and labels", () => {
+    expect(nextDayBadge(4000)).toEqual({threshold: 10000, remaining: 6000});
+    expect(nextDayBadge(50000)).toBeNull();
+    expect(badgeLabel(20000)).toBe("20K");
+  });
+});
+describe("streak reminder timing", () => {
+  it("fires this evening only when nothing is chanted yet", () => {
+    const morning = new Date(2026, 11, 8, 9, 0);
+    expect(nextStreakReminder(morning, 0).getDate()).toBe(8);
+    expect(nextStreakReminder(morning, 5).getDate()).toBe(9);
+    const late = new Date(2026, 11, 8, 21, 0);
+    expect(nextStreakReminder(late, 0).getDate()).toBe(9);
+    expect(nextStreakReminder(late, 0).getHours()).toBe(20);
+  });
+});

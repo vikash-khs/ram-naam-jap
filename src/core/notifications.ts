@@ -61,3 +61,24 @@ export async function scheduleDailyReminder(hour:number,minute:number,language:"
     trigger:{type:Notifications.SchedulableTriggerInputTypes.DAILY,hour,minute,...(Platform.OS==="android"?{channelId:"jap-reminder"}:{})}
   });
 }
+
+const STREAK_ID="streak-reminder";
+export async function cancelStreakReminder(){
+  await Notifications.cancelScheduledNotificationAsync(STREAK_ID).catch(()=>{});
+}
+/** One-shot evening nudge. The app moves it to the next day as soon as any jap is done today. */
+export async function scheduleStreakReminder(at:Date,streak:number,language:"hi"|"en"="hi"){
+  await cancelStreakReminder();
+  const en=language==="en";
+  return Notifications.scheduleNotificationAsync({
+    identifier:STREAK_ID,
+    content:{
+      title:en?"Keep your streak alive 🔥":"अपना क्रम बनाए रखें 🔥",
+      body:streak>0
+        ?(en?"No jap yet today. Chant one mala to keep your "+streak+"-day streak.":"आज अभी जाप नहीं हुआ। "+streak+" दिन का क्रम बनाए रखने के लिए एक माला जप लें।")
+        :(en?"A few minutes of naam jap today starts a new streak.":"आज कुछ पल नाम जप करें और नया क्रम शुरू करें।"),
+      sound:"default"
+    },
+    trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:at,...(Platform.OS==="android"?{channelId:"jap-reminder"}:{})}
+  });
+}

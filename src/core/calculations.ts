@@ -79,3 +79,39 @@ export function malasRemaining(todayJap:number,goalMalas:number,malaSize:number)
   const left=Math.max(0,goalMalas*malaSize-todayJap);
   return Math.ceil(left/Math.max(1,malaSize));
 }
+
+/** "Big day" badges: total jap chanted within a single day. */
+export const DAY_BADGES = [10000, 20000, 30000, 40000, 50000] as const;
+export const badgeLabel = (threshold: number) => threshold / 1000 + "K";
+
+/** How many days have reached each badge (today counted with its live total). */
+export function dayBadgeCounts(days: Record<string, {jap: number} | undefined>, todayKey: string, todayJap: number) {
+  const totals: Record<string, number> = {};
+  for (const [key, rec] of Object.entries(days)) totals[key] = rec?.jap || 0;
+  totals[todayKey] = Math.max(totals[todayKey] || 0, todayJap);
+  const counts: Record<number, number> = {};
+  for (const t of DAY_BADGES) counts[t] = Object.values(totals).filter(j => j >= t).length;
+  return counts;
+}
+
+/** Badges newly earned when today's count moves from `before` to `after`. */
+export const newDayBadges = (before: number, after: number) => DAY_BADGES.filter(t => before < t && after >= t);
+
+/** The next badge today and how many jap are still needed for it (null once 50K is reached). */
+export function nextDayBadge(todayJap: number) {
+  const next = DAY_BADGES.find(t => todayJap < t);
+  return next ? {threshold: next, remaining: next - todayJap} : null;
+}
+
+/** Streak lengths worth celebrating. */
+export const STREAK_MILESTONES = [7, 21, 40, 108, 365] as const;
+
+/**
+ * When the evening "keep your streak" reminder should next fire:
+ * today at the given hour if nothing is chanted yet and that time is still ahead, otherwise tomorrow.
+ */
+export function nextStreakReminder(now: Date, todayJap: number, hour = 20) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, 0, 0, 0);
+  if (todayJap === 0 && today.getTime() > now.getTime()) return today;
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, hour, 0, 0, 0);
+}

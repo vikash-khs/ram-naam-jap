@@ -20,7 +20,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, nextStreakReminder, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -32,7 +32,7 @@ import {NAAMS, naamInfo, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} 
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound} from "./core/notifications";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder} from "./core/notifications";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
@@ -84,6 +84,8 @@ function AppShell(){
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
   const [celebration,setCelebration]=useState<number|null>(null);
+  const [celebrationKind,setCelebrationKind]=useState<"total"|"day"|"streak">("total");
+  const celebrate=(kind:"total"|"day"|"streak",value:number)=>{setCelebrationKind(kind);setCelebration(value);};
   const [meditationCompleted,setMeditationCompleted]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
@@ -150,11 +152,35 @@ function AppShell(){
     const before=prevTodayJap.current;
     prevTodayJap.current=data.todayJap;
     if(before===null||!ready)return;
-    if(reachesGoal(before,data.todayJap,data.dailyGoal*(data.malaSize||MALA))){
+    const earned=newDayBadges(before,data.todayJap);
+    if(earned.length){
+      if(data.vibration)Vibration.vibrate([0,200,100,200,100,400],false);
+      celebrate("day",earned[earned.length-1]);
+    }
+    else if(reachesGoal(before,data.todayJap,data.dailyGoal*(data.malaSize||MALA))){
       if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
       showToast(L("🎉 आज का लक्ष्य पूर्ण हुआ — जय श्री राम 🙏","🎉 Today's goal complete — Jai Shri Ram 🙏"));
     }
   },[data.todayJap]);
+  const prevStreak=useRef<number|null>(null);
+  useEffect(()=>{
+    const before=prevStreak.current;
+    prevStreak.current=data.streak;
+    if(before===null||!ready||!data.showStreak)return;
+    if(data.streak>before&&(STREAK_MILESTONES as readonly number[]).includes(data.streak)){
+      if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
+      celebrate("streak",data.streak);
+    }
+  },[data.streak]);
+  useEffect(()=>{
+    if(!ready)return;
+    (async()=>{
+      try{
+        if(data.streakReminder)await scheduleStreakReminder(nextStreakReminder(new Date(),data.todayJap),data.streak,data.language);
+        else await cancelStreakReminder();
+      }catch{}
+    })();
+  },[ready,data.streakReminder,data.todayJap>0,data.todayKey,data.language,data.streak]);
   useEffect(()=>{setForegroundBellSound(data.meditationTone==="default");},[data.meditationTone]);
   useEffect(()=>{
     // App is open when meditation ends: ring the chosen tone in-app (looping until closed when "keep ringing" is on).
@@ -324,6 +350,25 @@ function AppShell(){
     },1600);
     return()=>clearTimeout(timer);
   },[data,ready,authUser?.uid,dataOwnerUid,cloudBaselineUid,online]);
+  // Keep devices in step: whenever the app returns to the foreground, read the account's cloud copy and merge it in.
+  const lastPullRef=useRef(0);
+  const pullFromCloud=async(force=false)=>{
+    if(!authUser||dataOwnerUid!==authUser.uid||cloudBaselineUid!==authUser.uid||!online)return;
+    if(!force&&Date.now()-lastPullRef.current<30000)return;
+    lastPullRef.current=Date.now();
+    try{
+      setSyncStatus("syncing");
+      const cloud=await loadCloudData(authUser.uid);
+      if(cloud)setData(d=>mergeSadhanaData(d,cloud));
+      setSyncStatus("synced");
+    }catch{setSyncStatus("pending");}
+  };
+  const pullRef=useRef(pullFromCloud);
+  pullRef.current=pullFromCloud;
+  useEffect(()=>{
+    const sub=AppState.addEventListener("change",state=>{if(state==="active")void pullRef.current();});
+    return()=>sub.remove();
+  },[]);
   useEffect(()=>{
     const id=setInterval(()=>setNow(Date.now()),1000);
     const sub=AppState.addEventListener("change",()=>setNow(Date.now()));
@@ -411,7 +456,7 @@ function AppShell(){
     if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
     if(data.malaTone!=="off"&&data.beadIndex+count>=malaSize)playTone(data.malaTone);
     showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(snapshot));
-    if(crossed.length)setCelebration(crossed[crossed.length-1]);
+    if(crossed.length)celebrate("total",crossed[crossed.length-1]);
   };
   const tap=()=>{
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
@@ -431,7 +476,7 @@ function AppShell(){
     }
     if(malaCompletes&&data.malaTone!=="off")playTone(data.malaTone);
     else if(data.beadSound)playTone("bead_click");
-    if(crossed.length)setCelebration(crossed[crossed.length-1]);
+    if(crossed.length)celebrate("total",crossed[crossed.length-1]);
   };
   const undo=()=>{
     if(!data.totalJap)return;
@@ -662,9 +707,12 @@ function AppShell(){
             <Text style={[s.brandSubtitle,{color:c.muted}]}>{L("नाम बदलने के लिए दबाएँ","Tap to change the name")}</Text>
           </View>
         </Pressable>
-        <View style={[s.streakPill,{backgroundColor:c.surface,borderColor:c.line}]}>
+        {!!authUser&&<Pressable accessibilityRole="button" accessibilityLabel={syncStatus==="synced"?L("Google खाते से सिंक है","Synced with Google account"):syncStatus==="syncing"?L("सिंक हो रहा है","Syncing"):L("सिंक लंबित, फिर से कोशिश करें","Sync pending, tap to retry")} hitSlop={6} onPress={()=>{if(syncStatus==="pending")retryCloudSync();else void pullFromCloud(true);}} style={({pressed})=>[s.streakPill,{backgroundColor:c.surface,borderColor:c.line,paddingHorizontal:10},pressed&&s.pressed]}>
+          <Ionicons name={syncStatus==="synced"?"cloud-done-outline":syncStatus==="syncing"?"cloud-upload-outline":"cloud-offline-outline"} size={18} color={syncStatus==="synced"?"#2E8B57":syncStatus==="syncing"?c.gold:"#C0563A"}/>
+        </Pressable>}
+        {data.showStreak&&<View style={[s.streakPill,{backgroundColor:c.surface,borderColor:c.line}]}>
           <Ionicons name="flame" size={16} color="#E8742A"/><Text accessibilityLabel={L(data.streak+" दिन का क्रम",data.streak+" day streak")} style={{color:c.ink,fontWeight:"800"}}>{data.streak}</Text>
-        </View>
+        </View>}
       </View>
 
       {tab==="साधना"&&<>
@@ -918,6 +966,26 @@ function AppShell(){
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("औसत / सक्रिय दिन","Average / active day")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(averageActive(lastNDays(data.days,30,new Date(),data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("कुल जाप","Total jap")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.totalJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("नाम","names")}</Text></Card>
         </View>
+        <Card><SectionTitle children={L("बड़े दिन के बैज","Big day badges")} sub={L("एक ही दिन में 10K से 50K जाप","10K to 50K jap in a single day")}/>
+          {(()=>{
+            const counts=dayBadgeCounts(data.days,data.todayKey,data.todayJap);
+            const next=nextDayBadge(data.todayJap);
+            return <>
+              <View style={{flexDirection:"row",justifyContent:"space-between"}}>
+                {DAY_BADGES.map(t=>{
+                  const got=counts[t]>0;
+                  return <View key={t} accessible accessibilityLabel={L(badgeLabel(t)+" बैज, "+counts[t]+" बार",badgeLabel(t)+" badge, earned "+counts[t]+" times")} style={{alignItems:"center",width:"19%"}}>
+                    <LinearGradient colors={got?["#F6D28B","#D89A3C"]:[c.soft,c.soft]} style={{width:54,height:54,borderRadius:27,alignItems:"center",justifyContent:"center",borderWidth:got?0:1,borderColor:c.line}}>
+                      {got?<Text style={{color:"#3B2410",fontWeight:"800",fontSize:15}}>{badgeLabel(t)}</Text>:<Ionicons name="lock-closed" size={18} color={c.muted}/>}
+                    </LinearGradient>
+                    <Text style={{color:got?c.ink:c.muted,fontSize:12,fontWeight:"700",marginTop:6}}>{got?"×"+counts[t]:badgeLabel(t)}</Text>
+                  </View>;
+                })}
+              </View>
+              <Text style={[s.helperText,{color:c.muted,marginTop:12}]}>{next?L("आज "+badgeLabel(next.threshold)+" बैज के लिए "+en(next.remaining)+" जाप और","Today: "+en(next.remaining)+" more jap for the "+badgeLabel(next.threshold)+" badge"):L("आज 50K पूरे — अद्भुत साधना 🙏","50K today — extraordinary sadhana 🙏")}</Text>
+            </>;
+          })()}
+        </Card>
         {Object.keys(data.naamTotals||{}).length>0&&<Card><SectionTitle children={L("नाम अनुसार जाप","Jap by name")} sub={L("आपने किस नाम का कितना जप किया","How much you have chanted each name")}/>
           {(()=>{
             const entries=Object.entries(data.naamTotals).sort((a,b)=>b[1]-a[1]);
@@ -983,6 +1051,8 @@ function AppShell(){
           <Pressable accessibilityRole="switch" accessibilityLabel={L("हर जाप पर मनके की ध्वनि","Bead click on every jap")} accessibilityState={{checked:data.beadSound}} onPress={()=>{const on=!data.beadSound;setData(d=>({...d,beadSound:on}));if(on)playTone("bead_click");}} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("हर जाप पर मनके की ध्वनि","Bead click on every jap")}</Text><Toggle on={data.beadSound}/></Pressable>
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("माला पूर्ण होने पर ध्वनि","Sound when a mala completes")}</Text>
           <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("क्रम (स्ट्रीक) दिखाएँ","Show streak")} accessibilityState={{checked:data.showStreak}} onPress={()=>setData(d=>({...d,showStreak:!d.showStreak}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("क्रम (स्ट्रीक) दिखाएँ","Show streak")}</Text><Toggle on={data.showStreak}/></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")} accessibilityState={{checked:data.streakReminder}} onPress={()=>setData(d=>({...d,streakReminder:!d.streakReminder}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")}</Text><Toggle on={data.streakReminder}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("दैनिक जप स्मरण","Daily jap reminder")} accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("दैनिक जप स्मरण","Daily jap reminder")}</Text><Toggle on={data.reminderEnabled}/></Pressable>
           {data.reminderEnabled&&<View style={[s.settingToggle,{borderColor:c.line}]}>
             <Text style={{color:c.ink,fontWeight:"700"}}>{L("स्मरण समय","Reminder time")}</Text>
@@ -1146,10 +1216,10 @@ function AppShell(){
         <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
           <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay={!data.reduceMotion} loop={false} style={s.celebrationLottie}/>
           <Text style={s.celebrationOm}>{L("श्री राम","Shri Ram")}</Text>
-          <Text style={s.celebrationEyebrow}>{L("नाम-स्मरण का सुंदर पड़ाव","A beautiful milestone of remembrance")}</Text>
+          <Text style={s.celebrationEyebrow}>{celebrationKind==="day"?L("🏆 बड़ा दिन — नया बैज","🏆 Big day — new badge"):celebrationKind==="streak"?L("🔥 लगातार साधना","🔥 Unbroken practice"):L("नाम-स्मरण का सुंदर पड़ाव","A beautiful milestone of remembrance")}</Text>
           <Text style={s.celebrationTitle}>{L("जय श्री राम 🙏","Jai Shri Ram 🙏")}</Text>
           <Text style={s.celebrationNumber}>{celebration===null?"":en(celebration)}</Text>
-          <Text style={s.celebrationBody}>{L("कुल जाप पूरे हुए","total jap completed")}</Text>
+          <Text style={s.celebrationBody}>{celebrationKind==="day"?L("जाप आज एक ही दिन में!","jap in a single day!"):celebrationKind==="streak"?L("दिन का लगातार क्रम","day streak"):L("कुल जाप पूरे हुए","total jap completed")}</Text>
           <Text style={s.celebrationMessage}>{L("एक-एक नाम से मन को प्रभु-स्मरण की ओर लौटाते रहें। आपकी साधना मंगलमय हो।","Keep returning the mind to God, one name at a time. May your sadhana be blessed.")}</Text>
           <Pressable onPress={()=>setCelebration(null)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>{L("राम नाम जारी रखें","Continue chanting")}</Text></Pressable>
         </LinearGradient>
