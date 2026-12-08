@@ -13,7 +13,7 @@ export type AppData = {
   naam:string;customNaam:string;lastNaam:string;naamTotals:Record<string,number>;
   keepAwake:boolean;
   meditationTone:MeditationTone;malaTone:MalaTone;beadSound:boolean;alarmRepeat:boolean;
-  showStreak:boolean;streakReminder:boolean;
+  showStreak:boolean;streakReminder:boolean;meditateWithMala:boolean;
 };
 const KEY="ram-naam-jap-v1";
 const OWNER_KEY=KEY+"-owner-uid";
@@ -23,7 +23,7 @@ export const initialData=(date:string):AppData=>({
   dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,meditationSound:true,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[],reminderEnabled:false,reminderHour:5,reminderMinute:0,
   naam:"ram",customNaam:"",lastNaam:"ram",naamTotals:{},keepAwake:false,
   meditationTone:"temple_bell",malaTone:"off",beadSound:false,alarmRepeat:true,
-  showStreak:true,streakReminder:true
+  showStreak:true,streakReminder:true,meditateWithMala:true
 });
 function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -64,6 +64,7 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
     alarmRepeat:typeof raw.alarmRepeat==="boolean"?raw.alarmRepeat:true,
     showStreak:typeof raw.showStreak==="boolean"?raw.showStreak:true,
     streakReminder:typeof raw.streakReminder==="boolean"?raw.streakReminder:true,
+    meditateWithMala:typeof raw.meditateWithMala==="boolean"?raw.meditateWithMala:true,
     naam:isNaamId(raw.naam)?raw.naam:"ram",
     customNaam:cleanCustomNaam(raw.customNaam),
     lastNaam:isNaamId(raw.lastNaam)?raw.lastNaam:"ram",

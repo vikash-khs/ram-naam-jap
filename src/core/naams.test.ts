@@ -30,7 +30,7 @@ describe("naams in English", () => {
     for (const n of NAAMS.filter(n => n.id !== "custom")) {
       const info = naamInfo(n.id, "", "en");
       expect(info.title).not.toMatch(/[\u0900-\u097F]/);
-      expect(info.center).not.toMatch(/[\u0900-\u097F]/);
+      expect(info.center).toBe(naamInfo(n.id, "", "hi").center);
       expect(info.tag).not.toMatch(/[\u0900-\u097F]/);
     }
     expect(naamInfo("shiv", "", "en").title).toBe("Sambh Sadashiv");
@@ -38,5 +38,17 @@ describe("naams in English", () => {
   it("keeps a custom name as typed", () => {
     expect(naamInfo("custom", "साईं", "en").center).toBe("साईं");
     expect(naamInfo("custom", "Sai Ram", "en").title).toBe("Sai Ram Naam");
+  });
+});
+
+import {naamTheme} from "./naams";
+describe("naam themes", () => {
+  it("uses bhagwa for Ram, pitambar yellow for Radha, default otherwise", () => {
+    expect(naamTheme("ram").key).toBe("bhagwa");
+    expect(naamTheme("sitaram").key).toBe("bhagwa");
+    expect(naamTheme("radha").key).toBe("pitambar");
+    expect(naamTheme("radhakrishna").key).toBe("pitambar");
+    expect(naamTheme("shiv").key).toBe("default");
+    expect(naamTheme(undefined).key).toBe("default");
   });
 });

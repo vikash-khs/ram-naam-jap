@@ -140,3 +140,11 @@ See [PLAY_STORE.md](PLAY_STORE.md) for the full checklist. The **Build Play Stor
 - Streak celebrations at 7, 21, 40, 108 and 365 days; the streak can be hidden in Settings.
 - Big-day badges for 10K, 20K, 30K, 40K and 50K jap in a single day, with a celebration and a Progress card.
 - The header cloud icon shows Google sync status; the app also re-syncs every time it is opened.
+
+## Colours by name
+
+The jap card, mala centre and page tint follow the name being chanted: saffron *bhagwa* for Ram and Sita-Ram, *pitambar* yellow (as worn by Premanand Ji Maharaj) for Radha and Radhe Krishna, and the original indigo for other names. The name inside the mala stays in Devanagari in both languages.
+
+## Chant with the meditation timer
+
+On the Meditate tab, **Chant with mala** (default) opens a full-screen focus view when the session starts: the countdown on top, the tappable mala below, and Pause / End at the bottom. Tabs are hidden for the session, the screen stays on, and the Back button asks before ending. **Timer only** keeps the classic timer.

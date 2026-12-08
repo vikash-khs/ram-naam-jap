@@ -29,7 +29,7 @@ import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
 import {addJap, reachesGoal} from "./core/japCount";
 import {updateJapWidget} from "./widget/taskHandler";
-import {NAAMS, naamInfo, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
+import {NAAMS, naamInfo, naamTheme, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
@@ -106,7 +106,10 @@ function AppShell(){
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular,GoogleSans_400Regular,GoogleSans_500Medium,GoogleSans_600SemiBold,GoogleSans_700Bold,...Ionicons.font});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
   const basePalette=dark?night:light;
-  const c=data.highContrast?{...basePalette,muted:dark?"#D6DFEE":"#514B58"}:basePalette;
+  const th=naamTheme(data.naam);
+  const c0=data.highContrast?{...basePalette,muted:dark?"#D6DFEE":"#514B58"}:basePalette;
+  // A soft page tint follows the chosen name in light mode (saffron for Ram, yellow for Radha).
+  const c=!dark&&!data.highContrast&&th.bgLight?{...c0,bg:th.bgLight}:c0;
   const info=naamInfo(data.naam,data.customNaam,data.language);
   const screenMotion=useRef(new Animated.Value(1)).current;
   const japScale=useRef(new Animated.Value(1)).current;
@@ -172,6 +175,12 @@ function AppShell(){
     });},1200);
     return()=>clearTimeout(timer);
   },[ready,data.todayKey,data.todayJap,data.malasToday,data.dailyGoal,data.malaSize,data.streak,data.showStreak,info.title,data.language]);
+  const focusOpen=!!session&&data.meditateWithMala;
+  useEffect(()=>{
+    if(!focusOpen)return;
+    void activateKeepAwakeAsync("meditation-focus").catch(()=>{});
+    return()=>{void Promise.resolve().then(()=>deactivateKeepAwake("meditation-focus")).catch(()=>{});};
+  },[focusOpen]);
   const prevStreak=useRef<number|null>(null);
   useEffect(()=>{
     const before=prevStreak.current;
@@ -548,6 +557,10 @@ function AppShell(){
     setSession({...session,start,pausedAt:null});
     await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore),data.meditationTone,data.language);
   };
+  const confirmEndSession=()=>Alert.alert(L("ध्यान जारी है","Meditation in progress"),L("क्या आप यह सत्र अभी समाप्त करना चाहते हैं?","Do you want to end this session now?"),[
+    {text:L("जारी रखें","Keep going"),style:"cancel"},
+    {text:L("समाप्त करें","End session"),style:"destructive",onPress:()=>{void stopMeditation();}}
+  ]);
   const stopMeditation=async()=>{
     if(!session)return;
     const end=Date.now(),mins=Math.floor(elapsed/60000);
@@ -650,6 +663,35 @@ function AppShell(){
     <View importantForAccessibility="no-hide-descendants" style={{width:44,height:26,borderRadius:13,padding:3,backgroundColor:on?c.gold:(dark?"#3A4560":"#D9D2C7"),justifyContent:"center"}}>
       <View style={{width:20,height:20,borderRadius:10,backgroundColor:"#FFFFFF",alignSelf:on?"flex-end":"flex-start",shadowColor:"#000",shadowOpacity:0.2,shadowRadius:2,shadowOffset:{width:0,height:1},elevation:2}}/>
     </View>;
+  /** The tappable mala, shared by the home card and the meditation focus view. */
+  const renderMala=()=>(
+          <View style={s.malaWrap}>
+            <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
+              {Array.from({length:malaSize},(_,i)=>{
+                const angle=(-80+i*(340/malaSize))*Math.PI/180;
+                const r=107,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
+                const active=i<todayMalaValue;
+                const lastBead=active&&i===todayMalaValue-1;
+                const wood=["#815033","#99633D","#70452E","#A06B43"][i%4];
+                const size=active?7:5.8;
+                return <Animated.View key={i} style={[s.malaBead,{
+                  left:x-size/2,top:y-size/2,backgroundColor:active?wood:"rgba(141,99,63,0.30)",
+                  borderColor:active?"rgba(52,31,20,0.88)":"rgba(197,158,111,0.32)",
+                  width:size,height:size,opacity:active?1:0.72,
+                  transform:[{scale:lastBead?beadPulse:1}]
+                }]}><View style={[s.malaBeadGloss,{opacity:active?0.82:0.28}]}/></Animated.View>;
+              })}
+              <View style={s.malaGuruBead}><View style={s.malaGuruBeadHighlight}/></View>
+            </Animated.View>
+            <Animated.View style={{transform:[{scale:japScale}]}}>
+              <Pressable accessibilityRole="button" accessibilityLabel={L(`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`,`Add ${info.title} jap. ${todayMalaValue} of ${malaSize} in today's mala. ${data.todayJap} jap today.`)} accessibilityHint={L("एक जाप जोड़ने के लिए टैप करें।","Tap to add one jap.")} onPress={handleJapTap} onLongPress={()=>{setAddDraft("");setAddOpen(true);}} delayLongPress={600} style={[s.malaTap,{backgroundColor:th.disc,borderColor:th.discBorder}]}>
+                                <Text style={[s.malaRam,{color:th.center,fontSize:centerFontSize(info.center),lineHeight:Math.round(centerFontSize(info.center)*1.3),textAlign:"center"}]}>{info.center}</Text>
+                <Text style={[s.malaNumber,{color:th.ink}]}>{todayMalaValue}<Text style={[s.malaDenom,{color:th.soft}]}> / {malaSize}</Text></Text>
+                <Text style={[s.malaTapHint,{color:th.soft}]}>{L("जप के लिए दबाएँ","Tap to chant")}</Text>
+              </Pressable>
+            </Animated.View>
+          </View>
+  );
   const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={({pressed})=>[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line},pressed&&s.pressed]}>
       <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
@@ -734,52 +776,27 @@ function AppShell(){
           <Text style={[s.mantraTag,{color:c.gold}]}>{info.tag}</Text>
         </View>
 
-        <LinearGradient colors={dark?["#182341","#262957","#53345E"]:["#24214D","#3E3567","#815044"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.hero,{marginBottom:18}]}>
+        <LinearGradient colors={dark?th.heroDark:th.hero} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.hero,{marginBottom:18}]}>
           <View style={s.heroGlowOne}/><View style={s.heroGlowTwo}/>
           <View style={s.heroTop}>
             <View>
-                            <Text style={s.heroHeading}>{L("नाम में ही शांति है","Peace lives in the Name")}</Text>
+                            <Text style={[s.heroHeading,{color:th.ink}]}>{L("नाम में ही शांति है","Peace lives in the Name")}</Text>
             </View>
                       </View>
 
-          <View style={s.malaWrap}>
-            <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
-              {Array.from({length:malaSize},(_,i)=>{
-                const angle=(-80+i*(340/malaSize))*Math.PI/180;
-                const r=107,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
-                const active=i<todayMalaValue;
-                const lastBead=active&&i===todayMalaValue-1;
-                const wood=["#815033","#99633D","#70452E","#A06B43"][i%4];
-                const size=active?7:5.8;
-                return <Animated.View key={i} style={[s.malaBead,{
-                  left:x-size/2,top:y-size/2,backgroundColor:active?wood:"rgba(141,99,63,0.30)",
-                  borderColor:active?"rgba(52,31,20,0.88)":"rgba(197,158,111,0.32)",
-                  width:size,height:size,opacity:active?1:0.72,
-                  transform:[{scale:lastBead?beadPulse:1}]
-                }]}><View style={[s.malaBeadGloss,{opacity:active?0.82:0.28}]}/></Animated.View>;
-              })}
-              <View style={s.malaGuruBead}><View style={s.malaGuruBeadHighlight}/></View>
-            </Animated.View>
-            <Animated.View style={{transform:[{scale:japScale}]}}>
-              <Pressable accessibilityRole="button" accessibilityLabel={L(`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`,`Add ${info.title} jap. ${todayMalaValue} of ${malaSize} in today's mala. ${data.todayJap} jap today.`)} accessibilityHint={L("एक जाप जोड़ने के लिए टैप करें।","Tap to add one jap.")} onPress={handleJapTap} onLongPress={()=>{setAddDraft("");setAddOpen(true);}} delayLongPress={600} style={s.malaTap}>
-                                <Text style={[s.malaRam,{fontSize:centerFontSize(info.center),lineHeight:Math.round(centerFontSize(info.center)*1.3),textAlign:"center"}]}>{info.center}</Text>
-                <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / {malaSize}</Text></Text>
-                <Text style={s.malaTapHint}>{L("जप के लिए दबाएँ","Tap to chant")}</Text>
-              </Pressable>
-            </Animated.View>
-          </View>
+          {renderMala()}
 
-          <View style={s.heroBottom}>
-            <View><Text style={s.heroMetric}>{en(data.malasToday)} {L("माला","malas")}</Text><Text style={s.heroMetricSub}>{L("आज पूर्ण","done today")}</Text></View>
-            <View style={s.heroDivider}/>
-            <View><Text style={s.heroMetric}>{en(data.todayJap)}</Text><Text style={s.heroMetricSub}>{L("आज के जाप","jap today")}</Text></View>
-            <View style={s.heroDivider}/>
-            <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>{L("कुल जाप","Total jap")}</Text></View>
+          <View style={[s.heroBottom,{borderColor:th.line}]}>
+            <View><Text style={[s.heroMetric,{color:th.ink}]}>{en(data.malasToday)} {L("माला","malas")}</Text><Text style={[s.heroMetricSub,{color:th.soft}]}>{L("आज पूर्ण","done today")}</Text></View>
+            <View style={[s.heroDivider,{backgroundColor:th.line}]}/>
+            <View><Text style={[s.heroMetric,{color:th.ink}]}>{en(data.todayJap)}</Text><Text style={[s.heroMetricSub,{color:th.soft}]}>{L("आज के जाप","jap today")}</Text></View>
+            <View style={[s.heroDivider,{backgroundColor:th.line}]}/>
+            <View><Text style={[s.heroMetric,{color:th.ink}]}>{en(data.totalJap)}</Text><Text style={[s.heroMetricSub,{color:th.soft}]}>{L("कुल जाप","Total jap")}</Text></View>
           </View>
           <View style={s.heroActions}>
-<Pressable accessibilityRole="button" accessibilityLabel={L("माला जोड़ें","Add malas")} accessibilityHint={L("हाथ की माला से किया जप एक साथ जोड़ें","Log jap done on a physical mala")} onPress={()=>{setAddDraft("");setAddOpen(true);}} style={({pressed})=>[s.heroAction2,pressed&&s.pressed]}><Ionicons name="add-circle-outline" size={20} color="#F8D89D"/><Text numberOfLines={1} style={s.heroAction2Text}>{L("माला जोड़ें","Add malas")}</Text></Pressable>
-<Pressable accessibilityRole="button" accessibilityLabel={L("पिछला जाप वापस लें","Undo last jap")} onPress={undo} style={({pressed})=>[s.heroAction2,pressed&&s.pressed]}><Ionicons name="arrow-undo-outline" size={20} color="#F8D89D"/><Text numberOfLines={1} style={s.heroAction2Text}>{L("वापस","Undo")}</Text></Pressable>
-<Pressable accessibilityRole="button" accessibilityLabel={L("स्क्रीन बंद जैसा जप मोड खोलें","Open screen-off jap mode")} accessibilityHint={L("स्क्रीन लगभग काली दिखेगी, फिर भी टैप या वॉल्यूम बटन से जाप गिना जाएगा","The screen looks almost black, but taps and volume buttons still count jap")} onPress={()=>setAod(true)} style={({pressed})=>[s.heroAction2,pressed&&s.pressed]}><Ionicons name="phone-portrait-outline" size={20} color="#F8D89D"/><Text numberOfLines={1} style={s.heroAction2Text}>{L("स्क्रीन बंद","Screen off")}</Text></Pressable>
+<Pressable accessibilityRole="button" accessibilityLabel={L("माला जोड़ें","Add malas")} accessibilityHint={L("हाथ की माला से किया जप एक साथ जोड़ें","Log jap done on a physical mala")} onPress={()=>{setAddDraft("");setAddOpen(true);}} style={({pressed})=>[s.heroAction2,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name="add-circle-outline" size={20} color={th.ink}/><Text numberOfLines={1} style={[s.heroAction2Text,{color:th.ink}]}>{L("माला जोड़ें","Add malas")}</Text></Pressable>
+<Pressable accessibilityRole="button" accessibilityLabel={L("पिछला जाप वापस लें","Undo last jap")} onPress={undo} style={({pressed})=>[s.heroAction2,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name="arrow-undo-outline" size={20} color={th.ink}/><Text numberOfLines={1} style={[s.heroAction2Text,{color:th.ink}]}>{L("वापस","Undo")}</Text></Pressable>
+<Pressable accessibilityRole="button" accessibilityLabel={L("स्क्रीन बंद जैसा जप मोड खोलें","Open screen-off jap mode")} accessibilityHint={L("स्क्रीन लगभग काली दिखेगी, फिर भी टैप या वॉल्यूम बटन से जाप गिना जाएगा","The screen looks almost black, but taps and volume buttons still count jap")} onPress={()=>setAod(true)} style={({pressed})=>[s.heroAction2,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name="phone-portrait-outline" size={20} color={th.ink}/><Text numberOfLines={1} style={[s.heroAction2Text,{color:th.ink}]}>{L("स्क्रीन बंद","Screen off")}</Text></Pressable>
 </View>
 {data.distractionFree&&<Pressable accessibilityRole="button" onPress={()=>setData(d=>({...d,distractionFree:false}))} style={s.undoLink}><Text style={s.undoText}>{t(data.language,"focusOff")}</Text></Pressable>}
         </LinearGradient>
@@ -857,12 +874,12 @@ function AppShell(){
       {tab==="ध्यान"&&<>
         <SectionTitle children={L("ध्यान में उतरें","Settle into meditation")} sub={L("श्वास को सहज रहने दें • मन को स्थिर होने दें","Let the breath be easy • let the mind be still")}/>
         <LinearGradient colors={dark?["#171E3A","#262654","#402F55"]:["#29234E","#4B3B70","#795044"]} style={s.meditationHero}>
-          <Text style={s.targetEyebrow}>SILENCE IS A PRACTICE</Text>
+          <Text style={s.targetEyebrow}>{L("मौन भी एक साधना है","SILENCE IS A PRACTICE")}</Text>
           <Text style={s.meditationHeading}>{L("शांत हो जाएँ।","Be still.")}</Text>
           <Text style={s.meditationSub}>{L("यह समय केवल आपका है।","This time is yours alone.")}</Text>
           <View style={s.timerRingOuter}><LottieView source={require("./assets/animations/breathing-orbit.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.breathingLottie}/><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
             <Text style={s.timerText}>{session?timerText:String(medChoice).padStart(2,"0")+":00"}</Text>
-            <Text style={s.timerCaption}>{session?(session.pausedAt?"PAUSED":"REMAINING"):"MINUTES"}</Text>
+            <Text style={s.timerCaption}>{session?(session.pausedAt?L("विराम","PAUSED"):L("शेष","REMAINING")):L("मिनट","MINUTES")}</Text>
           </View></View></View>
           {!session?<><Text style={s.durationTitle}>{L("ध्यान की अवधि चुनें","Choose meditation length")}</Text><View style={s.durationGrid}>{durations.map(n=><Pressable key={n} onPress={()=>setMedChoice(n)} style={[s.durationButton,medChoice===n&&s.durationSelected]}><Text style={[s.durationText,medChoice===n&&{color:"#251D42"}]}>{n}</Text><Text style={[s.durationUnit,medChoice===n&&{color:"#5C4B59"}]}>{L("मिनट","min")}</Text></Pressable>)}</View>
           <View style={{flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,marginTop:12}}>
@@ -872,6 +889,10 @@ function AppShell(){
           </View>
           <Text style={[s.durationTitle,{marginTop:18,textAlign:"center"}]}>{L("समाप्ति पर ध्वनि","Sound when it ends")}</Text>
           <TonePicker onDark value={data.meditationTone} options={meditationToneOptions} onPick={t=>setData(d=>({...d,meditationTone:t}))}/>
+          <View style={{flexDirection:"row",backgroundColor:"rgba(255,248,237,0.10)",borderRadius:999,padding:4,marginTop:16}}>
+            {([[true,L("माला के साथ जप","Chant with mala")],[false,L("केवल टाइमर","Timer only")]] as const).map(([v,label])=><Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{selected:data.meditateWithMala===v}} onPress={()=>setData(d=>({...d,meditateWithMala:v}))} style={{flex:1,paddingVertical:10,borderRadius:999,alignItems:"center",backgroundColor:data.meditateWithMala===v?"#F6C879":"transparent"}}><Text style={{fontWeight:"700",color:data.meditateWithMala===v?"#251D42":"#FFF8ED"}}>{label}</Text></Pressable>)}
+          </View>
+          {data.meditateWithMala&&<Text style={[s.timerFootnote,{marginTop:8}]}>{L("टाइमर के साथ पूरी स्क्रीन पर माला खुलेगी — सत्र पूरा होने तक वहीं जप करें।","A full-screen mala opens with the timer — chant there until the session ends.")}</Text>}
           <Pressable onPress={startMeditation} style={s.beginButton}><Text style={s.beginButtonText}>{L("ध्यान आरंभ करें  →","Begin meditation  →")}</Text></Pressable></>:<View style={s.row}>
             {session.pausedAt?<Pressable onPress={resumeMeditation} style={s.beginButton}><Text style={s.beginButtonText}>{L("जारी रखें","Resume")}</Text></Pressable>:<Pressable onPress={pauseMeditation} style={s.pauseButton}><Text style={s.pauseText}>{L("विराम दें","Pause")}</Text></Pressable>}
             <Pressable onPress={stopMeditation} style={s.stopButton}><Text style={s.stopText}>{L("समाप्त करें","End")}</Text></Pressable>
@@ -1136,6 +1157,32 @@ function AppShell(){
         </Pressable>;
       })}
     </View>}
+    <Modal visible={focusOpen} animationType="slide" statusBarTranslucent onRequestClose={confirmEndSession}>
+      <LinearGradient colors={dark?th.heroDark:th.hero} start={{x:0,y:0}} end={{x:1,y:1}} style={{flex:1,paddingTop:52,paddingBottom:34,paddingHorizontal:22,justifyContent:"space-between"}}>
+        <View style={{alignItems:"center"}}>
+          <Text style={{color:th.soft,fontSize:13,fontWeight:"600"}}>{info.title}  ·  {L("ध्यान","Meditation")}</Text>
+          <Text accessibilityLabel={L("शेष समय "+timerText,"Time remaining "+timerText)} style={{color:th.ink,fontSize:58,fontWeight:"700",marginTop:6,fontVariant:["tabular-nums"]}}>{timerText}</Text>
+          <Text style={{color:th.soft,fontSize:12,fontWeight:"600"}}>{session?.pausedAt?L("विराम","Paused"):L("शेष समय","remaining")}  ·  {session?session.planned:0} {L("मिनट","min")}</Text>
+          <View style={{height:6,borderRadius:3,backgroundColor:th.line,alignSelf:"stretch",marginTop:14,overflow:"hidden"}}>
+            <View style={{height:6,borderRadius:3,backgroundColor:th.ink,width:`${session?Math.min(100,Math.round(elapsed/(session.planned*600))):0}%` as `${number}%`}}/>
+          </View>
+        </View>
+        {renderMala()}
+        <View>
+          <View style={[s.heroBottom,{borderColor:th.line,marginBottom:16}]}>
+            <View><Text style={[s.heroMetric,{color:th.ink}]}>{en(data.malasToday)} {L("माला","malas")}</Text><Text style={[s.heroMetricSub,{color:th.soft}]}>{L("आज पूर्ण","done today")}</Text></View>
+            <View style={[s.heroDivider,{backgroundColor:th.line}]}/>
+            <View><Text style={[s.heroMetric,{color:th.ink}]}>{en(data.todayJap)}</Text><Text style={[s.heroMetricSub,{color:th.soft}]}>{L("आज के जाप","jap today")}</Text></View>
+          </View>
+          <View style={{flexDirection:"row",gap:10}}>
+            {session?.pausedAt
+              ?<Pressable accessibilityRole="button" onPress={resumeMeditation} style={({pressed})=>[s.heroAction2,{borderColor:th.line,flexDirection:"row",paddingVertical:14},pressed&&s.pressed]}><Ionicons name="play" size={18} color={th.ink}/><Text style={[s.heroAction2Text,{color:th.ink,fontSize:14}]}>{L("जारी रखें","Resume")}</Text></Pressable>
+              :<Pressable accessibilityRole="button" onPress={pauseMeditation} style={({pressed})=>[s.heroAction2,{borderColor:th.line,flexDirection:"row",paddingVertical:14},pressed&&s.pressed]}><Ionicons name="pause" size={18} color={th.ink}/><Text style={[s.heroAction2Text,{color:th.ink,fontSize:14}]}>{L("विराम","Pause")}</Text></Pressable>}
+            <Pressable accessibilityRole="button" onPress={confirmEndSession} style={({pressed})=>[s.heroAction2,{borderColor:th.line,flexDirection:"row",paddingVertical:14},pressed&&s.pressed]}><Ionicons name="stop" size={18} color={th.ink}/><Text style={[s.heroAction2Text,{color:th.ink,fontSize:14}]}>{L("समाप्त करें","End")}</Text></Pressable>
+          </View>
+        </View>
+      </LinearGradient>
+    </Modal>
     <Modal transparent visible={addOpen} animationType="slide" onRequestClose={()=>setAddOpen(false)}>
       <Pressable accessibilityLabel={L("बंद करें","Close")} onPress={()=>setAddOpen(false)} style={{flex:1,backgroundColor:"rgba(0,0,0,0.5)",justifyContent:"flex-end"}}>
         <Pressable onPress={()=>{}} style={{backgroundColor:c.surface,borderTopLeftRadius:26,borderTopRightRadius:26,padding:20,paddingBottom:30}}>

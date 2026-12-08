@@ -51,7 +51,8 @@ export function cleanCustomNaam(v: unknown): string {
 export function naamInfo(id: unknown, custom: unknown, language: "hi" | "en" = "hi"): NaamInfo {
   const safeId: NaamId = isNaamId(id) ? id : DEFAULT_NAAM;
   const base = NAAMS.find(n => n.id === safeId)!;
-  const localize = (n: NaamInfo): NaamInfo => (language === "en" ? {...n, ...n.en} : n);
+  // In English the titles change, but the name inside the mala stays in Devanagari: it is the mantra itself.
+  const localize = (n: NaamInfo): NaamInfo => (language === "en" ? {...n, ...n.en, center: n.center, mark: n.mark} : n);
   if (safeId !== "custom") return localize(base);
   const text = cleanCustomNaam(custom);
   if (!text) return localize(NAAMS.find(n => n.id === DEFAULT_NAAM)!);
@@ -87,3 +88,52 @@ export const bumpNaam = (totals: Record<string, number>, id: string, delta: numb
   if (next > 0) copy[id] = next; else delete copy[id];
   return copy;
 };
+
+/** Colours for the main jap card, chosen by the name being chanted. */
+export type NaamTheme = {
+  key: "default" | "bhagwa" | "pitambar";
+  hero: [string, string, string];
+  heroDark: [string, string, string];
+  /** Main and secondary text on the card. */
+  ink: string;
+  soft: string;
+  line: string;
+  /** The tap circle in the middle of the mala. */
+  disc: string;
+  discBorder: string;
+  center: string;
+  /** Light-mode page background tint (undefined keeps the normal background). */
+  bgLight?: string;
+};
+
+const DEFAULT_THEME: NaamTheme = {
+  key: "default",
+  hero: ["#24214D", "#3E3567", "#815044"],
+  heroDark: ["#182341", "#262957", "#53345E"],
+  ink: "#FFF8ED", soft: "rgba(255,248,237,0.68)", line: "rgba(255,248,237,0.22)",
+  disc: "rgba(13,20,48,0.72)", discBorder: "rgba(246,200,121,0.42)", center: "#F8CE86"
+};
+/** Bhagwa (saffron) for Ram Naam. */
+const BHAGWA: NaamTheme = {
+  key: "bhagwa",
+  hero: ["#8E2A03", "#C2440A", "#E66A1C"],
+  heroDark: ["#4A1803", "#7A2A06", "#A8420F"],
+  ink: "#FFF6EA", soft: "rgba(255,244,230,0.80)", line: "rgba(255,240,220,0.30)",
+  disc: "rgba(90,24,0,0.55)", discBorder: "rgba(255,214,150,0.55)", center: "#FFE2B0",
+  bgLight: "#FBEFE6"
+};
+/** Pitambar yellow, as worn by Premanand Ji Maharaj, for Radha naam. */
+const PITAMBAR: NaamTheme = {
+  key: "pitambar",
+  hero: ["#F9D84A", "#F3BC0C", "#E39A00"],
+  heroDark: ["#E9C22A", "#DDA406", "#C98A00"],
+  ink: "#3B2300", soft: "rgba(59,35,0,0.74)", line: "rgba(59,35,0,0.20)",
+  disc: "rgba(255,248,220,0.66)", discBorder: "rgba(140,90,0,0.45)", center: "#8A3B00",
+  bgLight: "#FBF5E1"
+};
+
+export function naamTheme(id: unknown): NaamTheme {
+  if (id === "ram" || id === "sitaram") return BHAGWA;
+  if (id === "radha" || id === "radhakrishna") return PITAMBAR;
+  return DEFAULT_THEME;
+}
