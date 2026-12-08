@@ -115,3 +115,13 @@ When today's count reaches your daily goal, a short notice and a success vibrati
 
 - The "Hanuman ji picture" setting (the chosen picture was never shown anywhere), along with the gallery permission it needed.
 - The meditation banner on Home (the Meditate tab already does this), a duplicate tagline in the home card, and the Health Connect note.
+
+## Visual design pass
+
+- Ionicons throughout: bottom navigation (with readable 11 pt labels), streak flame, home actions, goal edit and share.
+- Home card actions are one even row of icon buttons (Add malas · Undo · Screen off).
+- A golden sumeru bead replaces the red tassel at the top of the mala.
+- Daily-goal editing is folded behind an edit button; goal chips wrap instead of overflowing.
+- Progress stats are an even 2×2 grid; the 35-day heatmap now places every day under its weekday.
+- Real toggle switches in Settings, pressed-state feedback on buttons and chips, softer card shadows.
+- Remaining English-only labels (theme, backup, sync, sign out, high contrast) now follow the app language.
