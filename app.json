@@ -24,7 +24,26 @@
       ],
       "react-native-nitro-google-signin",
       "./plugins/withLockScreenJap",
-      "expo-audio"
+      "expo-audio",
+      [
+        "react-native-android-widget",
+        {
+          "widgets": [
+            {
+              "name": "JapCounter",
+              "label": "राम नाम जप",
+              "description": "Today's jap, goal and streak",
+              "minWidth": "180dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 3,
+              "targetCellHeight": 2,
+              "resizeMode": "horizontal|vertical",
+              "updatePeriodMillis": 1800000,
+              "previewImage": "./assets/widget-preview.png"
+            }
+          ]
+        }
+      ]
     ],
     "android": {
       "package": "com.ramnaamsadhana.jap",

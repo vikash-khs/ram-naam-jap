@@ -28,6 +28,7 @@ import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker,
 import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
 import {addJap, reachesGoal} from "./core/japCount";
+import {updateJapWidget} from "./widget/taskHandler";
 import {NAAMS, naamInfo, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
@@ -162,6 +163,15 @@ function AppShell(){
       showToast(L("🎉 आज का लक्ष्य पूर्ण हुआ — जय श्री राम 🙏","🎉 Today's goal complete — Jai Shri Ram 🙏"));
     }
   },[data.todayJap]);
+  // Keep the home-screen widget in step with today's count (debounced so fast tapping stays smooth).
+  useEffect(()=>{
+    if(!ready||Platform.OS!=="android")return;
+    const timer=setTimeout(()=>{void updateJapWidget({
+      todayKey:data.todayKey,todayJap:data.todayJap,malasToday:data.malasToday,goalJap:data.dailyGoal*(data.malaSize||MALA),
+      streak:data.streak,showStreak:data.showStreak,naam:info.title,language:data.language
+    });},1200);
+    return()=>clearTimeout(timer);
+  },[ready,data.todayKey,data.todayJap,data.malasToday,data.dailyGoal,data.malaSize,data.streak,data.showStreak,info.title,data.language]);
   const prevStreak=useRef<number|null>(null);
   useEffect(()=>{
     const before=prevStreak.current;

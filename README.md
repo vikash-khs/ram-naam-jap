@@ -125,3 +125,7 @@ When today's count reaches your daily goal, a short notice and a success vibrati
 - Progress stats are an even 2×2 grid; the 35-day heatmap now places every day under its weekday.
 - Real toggle switches in Settings, pressed-state feedback on buttons and chips, softer card shadows.
 - Remaining English-only labels (theme, backup, sync, sign out, high contrast) now follow the app language.
+
+## Home-screen widget
+
+Long-press your home screen → Widgets → **राम नाम जप**. It shows today's jap like a step counter, your goal progress, malas and streak, follows your chosen name and language, resets at midnight (refreshes at least every 30 minutes), and opens the app when tapped. The app updates it a moment after each jap.
