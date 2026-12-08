@@ -84,3 +84,21 @@ Tap the name at the top-left of the home screen to open the picker: Ram, Sita-Ra
 - Home is decluttered: one big tap circle, a single row for **Undo** and the screen-off mode, and a goal card with quick goal chips (1, 3, 5, 11, 21, 51, 108 malas) and a live "N malas left" message. (The goal can now be as low as 1 mala; the old home stepper forced it back above 100.)
 - Navigation is down to five tabs: Sadhana, Dhyan, Vani, Progress, More. The one-crore Sankalp now lives inside Progress behind a **सफ़र / एक करोड़ संकल्प** switch.
 - Settings are grouped into **जप**, **दिखावट और सुविधा** and **ध्यान**, with a new **keep screen on while chanting** option.
+
+## Full English mode
+
+Settings → Language → **English** switches the whole app: every screen, button, alert, notification, the Always-On screen, name picker (names shown as Ram, Radhe Krishna, Sambh Sadashiv…), the share text, and English meanings for all Ramcharitmanas verses and satsang teachings (the verses themselves stay in the original Devanagari). `src/core/i18nCoverage.test.ts` fails the build if untranslated Hindi text is added to the main screen.
+
+## Meditation end tones
+
+Pick the sound for when meditation ends on the **Meditate** tab (or in Settings): Temple bell, Singing bowl, Shankh, Wind chimes, Gong, Soft chime, the phone's default sound, or vibrate only. Tapping a tone plays a preview. With the app open the tone keeps ringing until you close the completion screen (can be turned off); with the phone locked it plays once with the notification on the alarm volume stream. Durations now include 36 minutes, and −5/−1/+1/+5 buttons set any length from 1 to 720 minutes.
+
+Tones are synthesised (no third-party recordings) and live in `assets/sounds/`.
+
+## Jap sounds
+
+Settings → Jap: an optional wooden **bead click** on every jap, and an optional tone when a mala completes. Both mix with other audio, so a bhajan playing in another app keeps playing.
+
+## Font
+
+The UI uses **Google Sans**, the typeface Google Fit and other Google apps use. It covers both English and Hindi (Devanagari). Ramcharitmanas verses keep the Tiro Devanagari serif.

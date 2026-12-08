@@ -1,11 +1,25 @@
 import * as Notifications from "expo-notifications";
 import {Platform} from "react-native";
+import {TONES, toneChannelId, toneNotificationSound, type MeditationTone} from "./tones";
+let foregroundBellSound=false;
+/** True when the chosen meditation tone is the phone's default sound, which the app cannot play itself. */
+export function setForegroundBellSound(on:boolean){foregroundBellSound=on;}
 export async function prepareNotifications(){
-  Notifications.setNotificationHandler({handleNotification:async()=>({shouldShowAlert:true,shouldPlaySound:true,shouldSetBadge:false,shouldShowBanner:true,shouldShowList:true})});
+  // When the app is open, the app itself plays the chosen meditation tone, so the bell notification stays quiet to avoid a double sound.
+  Notifications.setNotificationHandler({handleNotification:async n=>({shouldShowAlert:true,shouldPlaySound:n.request.identifier!==BELL_ID||foregroundBellSound,shouldSetBadge:false,shouldShowBanner:true,shouldShowList:true})});
   const p=await Notifications.requestPermissionsAsync();
   if(p.granted&&Platform.OS==="android"){
     await Notifications.setNotificationChannelAsync("meditation-sound",{name:"Meditation bell",importance:Notifications.AndroidImportance.MAX,sound:"default",vibrationPattern:[0,500,250,800]});
     await Notifications.setNotificationChannelAsync("jap-reminder",{name:"Daily jap reminder",importance:Notifications.AndroidImportance.HIGH,sound:"default"});
+    for(const tone of TONES){
+      await Notifications.setNotificationChannelAsync(toneChannelId(tone.id),{
+        name:"Meditation complete: "+tone.en,
+        importance:Notifications.AndroidImportance.MAX,
+        sound:tone.id+".wav",
+        vibrationPattern:[0,500,250,800],
+        audioAttributes:{usage:Notifications.AndroidAudioUsage.ALARM,contentType:Notifications.AndroidAudioContentType.SONIFICATION}
+      });
+    }
     await Notifications.setNotificationChannelAsync("meditation-silent",{name:"Silent meditation completion",importance:Notifications.AndroidImportance.DEFAULT,sound:null,vibrationPattern:[0,500,250,800]});
   }
   return p.granted;
@@ -16,12 +30,17 @@ const REMINDER_ID="daily-jap-reminder";
 export async function cancelBell(){
   await Notifications.cancelScheduledNotificationAsync(BELL_ID).catch(()=>{});
 }
-export async function scheduleBell(endTimestamp:number,soundEnabled=true){
+export async function scheduleBell(endTimestamp:number,tone:MeditationTone="temple_bell",language:"hi"|"en"="hi"){
   await cancelBell();
+  const en=language==="en";
   return Notifications.scheduleNotificationAsync({
     identifier:BELL_ID,
-    content:{title:"ध्यान पूर्ण हुआ 🙏",body:"हरे राम हरे राम, राम राम हरे हरे। हरे कृष्ण हरे कृष्ण, कृष्ण कृष्ण हरे हरे॥",sound:soundEnabled?"default":false},
-    trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(endTimestamp),...(Platform.OS==="android"?{channelId:soundEnabled?"meditation-sound":"meditation-silent"}:{})}
+    content:{
+      title:en?"Meditation complete 🙏":"ध्यान पूर्ण हुआ 🙏",
+      body:en?"Hare Rama Hare Rama, Rama Rama Hare Hare. Hare Krishna Hare Krishna, Krishna Krishna Hare Hare.":"हरे राम हरे राम, राम राम हरे हरे। हरे कृष्ण हरे कृष्ण, कृष्ण कृष्ण हरे हरे॥",
+      sound:toneNotificationSound(tone)
+    },
+    trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:new Date(endTimestamp),...(Platform.OS==="android"?{channelId:toneChannelId(tone)}:{})}
   });
 }
 
@@ -29,13 +48,13 @@ export async function cancelDailyReminder(){
   await Notifications.cancelScheduledNotificationAsync(REMINDER_ID).catch(()=>{});
 }
 /** Repeating daily reminder at the given local time. Re-scheduling replaces the previous one. */
-export async function scheduleDailyReminder(hour:number,minute:number,language:"hi"|"en"="hi",naamTitle="राम नाम"){
+export async function scheduleDailyReminder(hour:number,minute:number,language:"hi"|"en"="hi",naamTitle="राम नाम",naamTitleEn="Ram Naam"){
   await cancelDailyReminder();
   const hi=language==="hi";
   return Notifications.scheduleNotificationAsync({
     identifier:REMINDER_ID,
     content:{
-      title:hi?naamTitle+" जप का समय 🙏":"Time for your naam jap 🙏",
+      title:hi?naamTitle+" जप का समय 🙏":"Time for "+naamTitleEn+" jap 🙏",
       body:hi?"आज की माला पूरी करें। "+naamTitle+"।":"Complete today's mala with devotion.",
       sound:"default"
     },

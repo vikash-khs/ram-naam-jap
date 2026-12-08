@@ -14,6 +14,7 @@ type Props = {
   goalJap: number;
   vibration?: boolean;
   naamLabel?: string;
+  language?: "hi" | "en";
   onTap: () => void;
   onClose: () => void;
 };
@@ -22,9 +23,10 @@ const TAG = "always-on-jap";
 const DEEP_DIM_MS = 10_000;          // after 10s idle, fade to an even dimmer look
 const AUTO_EXIT_MS = 30 * 60_000;    // after 30 min idle, leave AOD mode to save battery
 const DAYS = ["रवि", "सोम", "मंगल", "बुध", "गुरु", "शुक्र", "शनि"];
-const dateText = () => {
+const DAYS_EN = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const dateText = (language: "hi" | "en") => {
   const d = new Date();
-  return DAYS[d.getDay()] + " • " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
+  return (language === "en" ? DAYS_EN : DAYS)[d.getDay()] + " • " + String(d.getDate()).padStart(2, "0") + "/" + String(d.getMonth() + 1).padStart(2, "0");
 };
 const timeText = () => {
   const d = new Date();
@@ -38,7 +40,7 @@ const timeText = () => {
  * - Tap anywhere (or press a volume key while the phone is locked) to count.
  * - Brightens briefly after each count, then fades back to dim.
  */
-export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJap, vibration = true, naamLabel = "राम", onTap, onClose}: Props) {
+export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJap, vibration = true, naamLabel = "राम", language = "hi", onTap, onClose}: Props) {
   const [clock, setClock] = useState(timeText());
   const [offset, setOffset] = useState({x: 0, y: 0});
   const [lit, setLit] = useState(false);
@@ -111,14 +113,14 @@ export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJ
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={"जप गिनें। अभी " + bead + " में से " + malaSize}
+      accessibilityLabel={language === "en" ? "Count jap. Currently " + bead + " of " + malaSize : "जप गिनें। अभी " + bead + " में से " + malaSize}
       onPress={count}
       style={styles.root}
     >
       <StatusBar hidden />
       <View style={[styles.center, {transform: [{translateX: offset.x}, {translateY: offset.y}]}]}>
         <Text style={[styles.clock, {color: soft}]}>{clock}</Text>
-        <Text style={[styles.date, {color: soft}]}>{dateText()}</Text>
+        <Text style={[styles.date, {color: soft}]}>{dateText(language)}</Text>
         <Text style={[styles.ram, {color: main, textAlign: "center"}]}>{naamLabel}</Text>
         <Text style={[styles.count, {color: main}]}>{bead}</Text>
         <Text style={[styles.sub, {color: soft}]}>/ {malaSize}</Text>
@@ -128,13 +130,13 @@ export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJ
       </View>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="एओडी जप मोड बंद करें"
+        accessibilityLabel={language === "en" ? "Close screen-off jap mode" : "एओडी जप मोड बंद करें"}
         onLongPress={onClose}
         delayLongPress={700}
         hitSlop={12}
         style={styles.close}
       >
-        <Text style={{color: "#2B1D0E", fontSize: 12}}>बंद करने के लिए देर तक दबाएँ</Text>
+        <Text style={{color: "#2B1D0E", fontSize: 12}}>{language === "en" ? "Long-press to close" : "बंद करने के लिए देर तक दबाएँ"}</Text>
       </Pressable>
     </Pressable>
   );

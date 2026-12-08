@@ -49,6 +49,7 @@ export function heatLevel(jap:number,goalJap:number){
   return r>=1?3:r>=0.5?2:1;
 }
 export const WEEKDAY_HI=["र","सो","मं","बु","गु","शु","श"];
+export const WEEKDAY_EN=["S","M","T","W","T","F","S"];
 
 /** Longest run of consecutive days with any jap, across all recorded days (plus live todayJap). */
 export function longestStreak(days:Record<string,{jap:number}|undefined>,todayKey:string,todayJap:number){

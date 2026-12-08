@@ -14,24 +14,26 @@ export type NaamInfo = {
   tag: string;
   /** English label for the picker. */
   english: string;
+  /** English (romanised) versions used when the app language is English. */
+  en: {mark: string; center: string; title: string; tag: string};
 };
 
 export const CUSTOM_MAX = 16;
 export const DEFAULT_NAAM: NaamId = "ram";
 
 export const NAAMS: NaamInfo[] = [
-  {id: "ram", mark: "राम", center: "राम", title: "राम नाम", tag: "श्री राम जय राम", english: "Ram"},
-  {id: "sitaram", mark: "सीता", center: "सीताराम", title: "सीताराम नाम", tag: "सीताराम सीताराम", english: "Sita-Ram"},
-  {id: "radha", mark: "राधे", center: "राधा", title: "राधा नाम", tag: "जय श्री राधे", english: "Radha"},
-  {id: "krishna", mark: "कृष्ण", center: "कृष्ण", title: "कृष्ण नाम", tag: "हरे कृष्ण", english: "Krishna"},
-  {id: "radhakrishna", mark: "राधे", center: "राधे कृष्ण", title: "राधे कृष्ण नाम", tag: "राधे राधे कृष्ण", english: "Radhe Krishna"},
-  {id: "mahamantra", mark: "हरे", center: "हरे राम\nहरे कृष्ण", title: "हरे कृष्ण महामंत्र", tag: "हरे कृष्ण महामंत्र", english: "Hare Krishna Maha Mantra"},
-  {id: "shiv", mark: "शिव", center: "साम्ब\nसदाशिव", title: "साम्ब सदाशिव", tag: "साम्ब सदाशिव साम्ब सदाशिव", english: "Sambh Sadashiv"},
-  {id: "hanuman", mark: "हनु", center: "हनुमान", title: "हनुमान नाम", tag: "जय बजरंग बली", english: "Hanuman"},
-  {id: "ganesh", mark: "गणेश", center: "गणेश", title: "गणेश नाम", tag: "गणपति बप्पा मोरया", english: "Ganesh"},
-  {id: "durga", mark: "दुर्गा", center: "दुर्गा", title: "दुर्गा नाम", tag: "जय माता दी", english: "Durga"},
-  {id: "narayan", mark: "ॐ", center: "नारायण", title: "नारायण नाम", tag: "ॐ नमो नारायणाय", english: "Narayan"},
-  {id: "custom", mark: "✦", center: "", title: "", tag: "मेरा नाम", english: "My own name"}
+  {id: "ram", mark: "राम", center: "राम", title: "राम नाम", tag: "श्री राम जय राम", english: "Ram", en: {mark: "Ram", center: "Ram", title: "Ram Naam", tag: "Shri Ram Jai Ram"}},
+  {id: "sitaram", mark: "सीता", center: "सीताराम", title: "सीताराम नाम", tag: "सीताराम सीताराम", english: "Sita-Ram", en: {mark: "Sita", center: "Sita Ram", title: "Sita Ram Naam", tag: "Sita Ram Sita Ram"}},
+  {id: "radha", mark: "राधे", center: "राधा", title: "राधा नाम", tag: "जय श्री राधे", english: "Radha", en: {mark: "Radhe", center: "Radha", title: "Radha Naam", tag: "Jai Shri Radhe"}},
+  {id: "krishna", mark: "कृष्ण", center: "कृष्ण", title: "कृष्ण नाम", tag: "हरे कृष्ण", english: "Krishna", en: {mark: "Krishna", center: "Krishna", title: "Krishna Naam", tag: "Hare Krishna"}},
+  {id: "radhakrishna", mark: "राधे", center: "राधे कृष्ण", title: "राधे कृष्ण नाम", tag: "राधे राधे कृष्ण", english: "Radhe Krishna", en: {mark: "Radhe", center: "Radhe\nKrishna", title: "Radhe Krishna Naam", tag: "Radhe Radhe Krishna"}},
+  {id: "mahamantra", mark: "हरे", center: "हरे राम\nहरे कृष्ण", title: "हरे कृष्ण महामंत्र", tag: "हरे कृष्ण महामंत्र", english: "Hare Krishna Maha Mantra", en: {mark: "Hare", center: "Hare Rama\nHare Krishna", title: "Hare Krishna Maha Mantra", tag: "Hare Krishna Maha Mantra"}},
+  {id: "shiv", mark: "शिव", center: "साम्ब\nसदाशिव", title: "साम्ब सदाशिव", tag: "साम्ब सदाशिव साम्ब सदाशिव", english: "Sambh Sadashiv", en: {mark: "Shiv", center: "Sambh\nSadashiv", title: "Sambh Sadashiv", tag: "Sambh Sadashiv Sambh Sadashiv"}},
+  {id: "hanuman", mark: "हनु", center: "हनुमान", title: "हनुमान नाम", tag: "जय बजरंग बली", english: "Hanuman", en: {mark: "Hanu", center: "Hanuman", title: "Hanuman Naam", tag: "Jai Bajrang Bali"}},
+  {id: "ganesh", mark: "गणेश", center: "गणेश", title: "गणेश नाम", tag: "गणपति बप्पा मोरया", english: "Ganesh", en: {mark: "Ganesh", center: "Ganesh", title: "Ganesh Naam", tag: "Ganpati Bappa Morya"}},
+  {id: "durga", mark: "दुर्गा", center: "दुर्गा", title: "दुर्गा नाम", tag: "जय माता दी", english: "Durga", en: {mark: "Durga", center: "Durga", title: "Durga Naam", tag: "Jai Mata Di"}},
+  {id: "narayan", mark: "ॐ", center: "नारायण", title: "नारायण नाम", tag: "ॐ नमो नारायणाय", english: "Narayan", en: {mark: "Om", center: "Narayan", title: "Narayan Naam", tag: "Om Namo Narayanaya"}},
+  {id: "custom", mark: "✦", center: "", title: "", tag: "मेरा नाम", english: "My own name", en: {mark: "✦", center: "", title: "", tag: "My own name"}}
 ];
 
 const IDS = new Set<string>(NAAMS.map(n => n.id));
@@ -42,14 +44,19 @@ export function cleanCustomNaam(v: unknown): string {
   return typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, CUSTOM_MAX) : "";
 }
 
-/** Resolve a selection to display info. A custom name with no text falls back to Ram. */
-export function naamInfo(id: unknown, custom: unknown): NaamInfo {
+/**
+ * Resolve a selection to display info in the chosen language.
+ * A custom name with no text falls back to Ram. A custom name is shown exactly as typed in both languages.
+ */
+export function naamInfo(id: unknown, custom: unknown, language: "hi" | "en" = "hi"): NaamInfo {
   const safeId: NaamId = isNaamId(id) ? id : DEFAULT_NAAM;
   const base = NAAMS.find(n => n.id === safeId)!;
-  if (safeId !== "custom") return base;
+  const localize = (n: NaamInfo): NaamInfo => (language === "en" ? {...n, ...n.en} : n);
+  if (safeId !== "custom") return localize(base);
   const text = cleanCustomNaam(custom);
-  if (!text) return NAAMS.find(n => n.id === DEFAULT_NAAM)!;
-  return {...base, mark: Array.from(text).slice(0, 3).join(""), center: text, title: text + " नाम"};
+  if (!text) return localize(NAAMS.find(n => n.id === DEFAULT_NAAM)!);
+  const mark = Array.from(text).slice(0, 3).join("");
+  return {...base, mark, center: text, title: text + (language === "en" ? " Naam" : " नाम"), tag: language === "en" ? base.en.tag : base.tag};
 }
 
 /** Font size that keeps the centre text inside the mala circle. */

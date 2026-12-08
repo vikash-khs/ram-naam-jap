@@ -11,7 +11,15 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#D69C42"
+          "color": "#D69C42",
+          "sounds": [
+            "./assets/sounds/temple_bell.wav",
+            "./assets/sounds/singing_bowl.wav",
+            "./assets/sounds/shankh.wav",
+            "./assets/sounds/wind_chimes.wav",
+            "./assets/sounds/gong.wav",
+            "./assets/sounds/soft_chime.wav"
+          ]
         }
       ],
       [
@@ -21,7 +29,8 @@
         }
       ],
       "react-native-nitro-google-signin",
-      "./plugins/withLockScreenJap"
+      "./plugins/withLockScreenJap",
+      "expo-audio"
     ],
     "android": {
       "package": "com.ramnaamsadhana.jap",

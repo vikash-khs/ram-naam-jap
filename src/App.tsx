@@ -1,9 +1,13 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {
-  Alert, Animated, AppState, Easing, Image, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput,
+  Alert, Animated, AppState, Easing, Image, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet,
   UIManager, Vibration, View, useColorScheme
 } from "react-native";
 import {LinearGradient} from "expo-linear-gradient";
+import {Text, TextInput} from "./components/AppText";
+import {GoogleSans_400Regular, GoogleSans_500Medium, GoogleSans_600SemiBold, GoogleSans_700Bold} from "@expo-google-fonts/google-sans";
+import {playTone, stopTone, previewTone} from "./components/sounds";
+import {TONES, toneLabel, isToneId, type MeditationTone, type MalaTone} from "./core/tones";
 import LottieView from "lottie-react-native";
 import {SafeAreaProvider, SafeAreaView} from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -16,7 +20,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, longestStreak, averageActive, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -27,14 +31,14 @@ import {NAAMS, naamInfo, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} 
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder} from "./core/notifications";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound} from "./core/notifications";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
 
 const GOLD="#F6C879";
 const SAFFRON="#E87932";
-const durations=[12,24,48,60,120,240,360];
+const durations=[12,24,36,48,60,120,240,360];
 type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number};
 type Palette={
   bg:string;surface:string;surface2:string;ink:string;muted:string;line:string;
@@ -57,6 +61,8 @@ export default App;
 function AppShell(){
   const today=dayKey(new Date()), scheme=useColorScheme();
   const [data,setData]=useState<AppData>(initialData(today));
+  /** Pick the Hindi or English text for the current app language. */
+  const L=(hi:string,en:string)=>data.language==="en"?en:hi;
   const [ready,setReady]=useState(false);
   const [tab,setTab]=useState("साधना");
   const [aod,setAod]=useState(false);
@@ -83,11 +89,11 @@ function AppShell(){
   const remoteDeletionRef=useRef(false);
   const network=useNetInfo();
   const online=network.isConnected===true&&network.isInternetReachable!==false;
-  const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular});
+  const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular,GoogleSans_400Regular,GoogleSans_500Medium,GoogleSans_600SemiBold,GoogleSans_700Bold});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
   const basePalette=dark?night:light;
   const c=data.highContrast?{...basePalette,muted:dark?"#D6DFEE":"#514B58"}:basePalette;
-  const info=naamInfo(data.naam,data.customNaam);
+  const info=naamInfo(data.naam,data.customNaam,data.language);
   const screenMotion=useRef(new Animated.Value(1)).current;
   const japScale=useRef(new Animated.Value(1)).current;
   const malaPulse=useRef(new Animated.Value(1)).current;
@@ -127,6 +133,12 @@ function AppShell(){
     if(on)void activateKeepAwakeAsync("jap-screen").catch(()=>{});
     return()=>{void deactivateKeepAwake("jap-screen");};
   },[data.keepAwake,tab,aod,ready]);
+  useEffect(()=>{setForegroundBellSound(data.meditationTone==="default");},[data.meditationTone]);
+  useEffect(()=>{
+    // App is open when meditation ends: ring the chosen tone in-app (looping until closed when "keep ringing" is on).
+    if(meditationCompleted&&data.meditationTone!=="default"&&data.meditationTone!=="vibrate")playTone(data.meditationTone,data.alarmRepeat);
+    if(!meditationCompleted)stopTone();
+  },[meditationCompleted]);
   const selectTab=(nextTab:string)=>{
     if(!data.reduceMotion)LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setTab(nextTab);
@@ -152,7 +164,7 @@ function AppShell(){
     if(!ready)return;
     (async()=>{
       try{
-        if(data.reminderEnabled)await scheduleDailyReminder(data.reminderHour,data.reminderMinute,data.language,info.title);
+        if(data.reminderEnabled)await scheduleDailyReminder(data.reminderHour,data.reminderMinute,data.language,naamInfo(data.naam,data.customNaam,"hi").title,naamInfo(data.naam,data.customNaam,"en").title);
         else await cancelDailyReminder();
       }catch{}
     })();
@@ -183,7 +195,7 @@ function AppShell(){
             await signOutFromGoogle();
             setDataOwnerUid(null);
             setCloudBaselineUid(null);
-            Alert.alert("खाता पहले ही हटाया जा चुका है","यह Google खाता हटाया गया था। पुराना ऑफलाइन डेटा भी मिटा दिया गया है।");
+            Alert.alert(L("खाता पहले ही हटाया जा चुका है","Account already deleted"),L("यह Google खाता हटाया गया था। पुराना ऑफलाइन डेटा भी मिटा दिया गया है।","This Google account was deleted. The old offline data on this phone has also been erased."));
             return;
           }
           // The user explicitly created a fresh Firebase account after the old
@@ -219,10 +231,10 @@ function AppShell(){
           setDataOwnerUid(null);
           setCloudBaselineUid(null);
           await signOutFromGoogle();
-          Alert.alert("खाता हटाया गया","यह Google खाता दूसरे डिवाइस से हटाया गया है। इस फ़ोन का ऑफलाइन जाप डेटा भी मिटा दिया गया।");
+          Alert.alert(L("खाता हटाया गया","Account deleted"),L("यह Google खाता दूसरे डिवाइस से हटाया गया है। इस फ़ोन का ऑफलाइन जाप डेटा भी मिटा दिया गया।","This Google account was deleted from another device. The offline jap data on this phone has also been erased."));
         }catch{
           setSyncStatus("pending");
-          setSyncNote("खाता हटाया गया है। इस फ़ोन का स्थानीय डेटा साफ करने के लिए पुनः खोलें।");
+          setSyncNote(L("खाता हटाया गया है। इस फ़ोन का स्थानीय डेटा साफ करने के लिए पुनः खोलें।","The account has been deleted. Reopen the app to clear the local data on this phone."));
         }finally{remoteDeletionRef.current=false;}
       })();
     });
@@ -242,7 +254,7 @@ function AppShell(){
       setDataOwnerUid(uid);
       if(!online){
         setSyncStatus("pending");
-        setSyncNote("इंटरनेट मिलने पर आपका डेटा क्लाउड से मिलाया जाएगा।");
+        setSyncNote(L("इंटरनेट मिलने पर आपका डेटा क्लाउड से मिलाया जाएगा।","Your data will be merged with the cloud when you are back online."));
         return;
       }
       setSyncStatus("syncing");
@@ -260,12 +272,12 @@ function AppShell(){
       }catch{
         if(cancelled)return;
         setSyncStatus("pending");
-        setSyncNote("क्लाउड सिंक लंबित है। Firebase project और Firestore Rules जाँचें, फिर Sync now दबाएँ।");
+        setSyncNote(L("क्लाउड सिंक लंबित है। Firebase project और Firestore Rules जाँचें, फिर Sync now दबाएँ।","Cloud sync is pending. Check the Firebase project and Firestore rules, then tap Sync now."));
       }
     })().catch(()=>{
       if(!cancelled){
         setSyncStatus("pending");
-        setSyncNote("स्थानीय जाप सुरक्षित है। क्लाउड सिंक के लिए पुनः प्रयास करें।");
+        setSyncNote(L("स्थानीय जाप सुरक्षित है। क्लाउड सिंक के लिए पुनः प्रयास करें।","Your jap is saved on this phone. Please try cloud sync again."));
       }
     });
     return()=>{cancelled=true;};
@@ -285,7 +297,7 @@ function AppShell(){
         setSyncNote("");
       }catch{
         setSyncStatus("pending");
-        setSyncNote("जाप इस फ़ोन में सुरक्षित है; इंटरनेट मिलने पर क्लाउड सिंक फिर होगा।");
+        setSyncNote(L("जाप इस फ़ोन में सुरक्षित है; इंटरनेट मिलने पर क्लाउड सिंक फिर होगा।","Your jap is saved on this phone; cloud sync will resume when you are online."));
       }
     },1600);
     return()=>clearTimeout(timer);
@@ -310,7 +322,7 @@ function AppShell(){
 
   const handleGoogleLogin=async()=>{
     setAuthError("");
-    if(!firebaseConfigured){setAuthError("Firebase project details अभी जोड़े नहीं गए हैं। FIREBASE_SETUP.md के चरण पूरे करें।");return;}
+    if(!firebaseConfigured){setAuthError(L("Firebase project details अभी जोड़े नहीं गए हैं। FIREBASE_SETUP.md के चरण पूरे करें।","Firebase project details have not been added yet. Complete the steps in FIREBASE_SETUP.md."));return;}
     setSignInBusy(true);
     try{await signInWithGoogle();}
     catch(error){setAuthError(googleAuthErrorMessage(error));}
@@ -318,16 +330,16 @@ function AppShell(){
   };
   const handleGoogleSignOut=async()=>{
     try{await saveData(data,authUser?.uid);await signOutFromGoogle();setSyncStatus("pending");}
-    catch(error){Alert.alert("Sign out नहीं हुआ",error instanceof Error?error.message:"कृपया पुनः प्रयास करें।");}
+    catch(error){Alert.alert(L("Sign out नहीं हुआ","Sign out failed"),error instanceof Error?error.message:L("कृपया पुनः प्रयास करें।","Please try again."));}
   };
   const handleDeleteAccount=()=>{
     if(!authUser)return;
     Alert.alert(
-      "खाता और डेटा स्थायी रूप से हटाएँ?",
-      "आपका Cloud Firestore जाप इतिहास, ध्यान सत्र, प्रोफ़ाइल और इस फ़ोन की इस Google खाते वाली कॉपी हट जाएगी। यह वापस नहीं किया जा सकेगा।",
+      L("खाता और डेटा स्थायी रूप से हटाएँ?","Permanently delete account and data?"),
+      L("आपका Cloud Firestore जाप इतिहास, ध्यान सत्र, प्रोफ़ाइल और इस फ़ोन की इस Google खाते वाली कॉपी हट जाएगी। यह वापस नहीं किया जा सकेगा।","Your Cloud Firestore jap history, meditation sessions, profile and this phone's copy for this Google account will be deleted. This cannot be undone."),
       [
-        {text:"रद्द करें",style:"cancel"},
-        {text:"स्थायी रूप से हटाएँ",style:"destructive",onPress:()=>{void (async()=>{
+        {text:L("रद्द करें","Cancel"),style:"cancel"},
+        {text:L("स्थायी रूप से हटाएँ","Delete permanently"),style:"destructive",onPress:()=>{void (async()=>{
           deletingAccountRef.current=true;
           try{
             // Fresh Google authentication happens before deleting any user data.
@@ -337,10 +349,10 @@ function AppShell(){
             await clearData(authUser.uid);
             setData(initialData(dayKey(new Date())));
             setDataOwnerUid(null);
-            Alert.alert("खाता हटा दिया गया","आपका Google खाता, Cloud Data और इस फ़ोन की स्थानीय कॉपी हटा दी गई है।");
+            Alert.alert(L("खाता हटा दिया गया","Account deleted"),L("आपका Google खाता, Cloud Data और इस फ़ोन की स्थानीय कॉपी हटा दी गई है।","Your Google account, cloud data and the local copy on this phone have been deleted."));
           }catch(error){
             deletingAccountRef.current=false;
-            Alert.alert("खाता नहीं हटाया गया",googleAuthErrorMessage(error));
+            Alert.alert(L("खाता नहीं हटाया गया","Account was not deleted"),googleAuthErrorMessage(error));
           }
         })();}}
       ]
@@ -373,7 +385,7 @@ function AppShell(){
       const previous=new Date();previous.setDate(previous.getDate()-1);
       const streak=firstToday?(d.lastActive===dayKey(previous)?d.streak+1:1):d.streak;
       let note=d.note;
-      crossed.forEach(n=>note+=(note?"\\n":"")+"🙏 "+en(n)+" कुल जाप पूर्ण — "+dayKey(new Date()));
+      crossed.forEach(n=>note+=(note?"\\n":"")+"🙏 "+en(n)+L(" कुल जाप पूर्ण — "," total jap completed — ")+dayKey(new Date()));
       const next=d.beadIndex+1;
       return {
         ...d,
@@ -407,6 +419,8 @@ function AppShell(){
         Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       }
     }
+    if(malaCompletes&&data.malaTone!=="off")playTone(data.malaTone);
+    else if(data.beadSound)playTone("bead_click");
     if(crossed.length)setCelebration(crossed[crossed.length-1]);
   };
   const undo=()=>{
@@ -421,7 +435,7 @@ function AppShell(){
   };
   const pickPhoto=async()=>{
     const p=await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if(!p.granted){Alert.alert("अनुमति आवश्यक","फोटो चुनने के लिए गैलरी की अनुमति दें।");return;}
+    if(!p.granted){Alert.alert(L("अनुमति आवश्यक","Permission needed"),L("फोटो चुनने के लिए गैलरी की अनुमति दें।","Allow gallery access to choose a photo."));return;}
     const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:.9});
     if(!r.canceled)setData(d=>({...d,photo:r.assets[0].uri}));
   };
@@ -450,19 +464,19 @@ function AppShell(){
           // Keep going; another image may still be available.
         }
       }
-      Alert.alert("चित्र सेव हो गए 🙏",saved+" चित्र फ़ोन में सेव हैं और अगली बार ऑफलाइन भी खुलेंगे।");
+      Alert.alert(L("चित्र सेव हो गए 🙏","Photos saved 🙏"),saved+L(" चित्र फ़ोन में सेव हैं और अगली बार ऑफलाइन भी खुलेंगे।"," The photos are saved on your phone and will open offline next time."));
     }catch{
-      Alert.alert("चित्र डाउनलोड नहीं हो पाए","पहली बार चित्र सेव करने के लिए इंटरनेट चालू करें। डाउनलोड होने के बाद चित्र ऑफलाइन उपलब्ध रहेंगे।");
+      Alert.alert(L("चित्र डाउनलोड नहीं हो पाए","Photos could not be downloaded"),L("पहली बार चित्र सेव करने के लिए इंटरनेट चालू करें। डाउनलोड होने के बाद चित्र ऑफलाइन उपलब्ध रहेंगे।","Turn on the internet to save the photos the first time. After that they are available offline."));
     }finally{setPhotoBusy(false);}
   };
   const shareVerse=async(text:string,source:string)=>{
-    try{await Share.share({message:text+"\n\n— "+source+"\nराम नाम साधना"});}catch{}
+    try{await Share.share({message:text+"\n\n— "+source+L("\nराम नाम साधना","\nRam Naam Sadhana")});}catch{}
   };
   const startMeditation=async()=>{
     const start=Date.now();
     setMeditationCompleted(false);
     setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0});
-    await scheduleBell(start+medChoice*60000,data.meditationSound);
+    await scheduleBell(start+medChoice*60000,data.meditationTone,data.language);
   };
   const pauseMeditation=async()=>{
     if(!session)return;
@@ -473,7 +487,7 @@ function AppShell(){
     if(!session)return;
     const start=Date.now();
     setSession({...session,start,pausedAt:null});
-    await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore),data.meditationSound);
+    await scheduleBell(start+Math.max(0,session.planned*60000-session.elapsedBefore),data.meditationTone,data.language);
   };
   const stopMeditation=async()=>{
     if(!session)return;
@@ -482,7 +496,7 @@ function AppShell(){
     await cancelBell();setSession(null);
   };
   const exportData=async()=>{
-    if(!FileSystem.documentDirectory){Alert.alert("त्रुटि","Backup storage उपलब्ध नहीं है।");return;}
+    if(!FileSystem.documentDirectory){Alert.alert(L("त्रुटि","Error"),L("Backup storage उपलब्ध नहीं है।","Backup storage is not available."));return;}
     const uri=FileSystem.documentDirectory+"ram-naam-jap-backup.json";
     await FileSystem.writeAsStringAsync(uri,JSON.stringify(data,null,2));
     await Sharing.shareAsync(uri);
@@ -517,7 +531,7 @@ function AppShell(){
         malasToday:typeof parsed.malasToday==="number"?parsed.malasToday:Number(parsed.malas??Math.floor(legacyTodayJap/MALA)),
         days:migratedDays
       }));
-    }catch{Alert.alert("त्रुटि","यह backup file सही नहीं है।");}
+    }catch{Alert.alert(L("त्रुटि","Error"),L("यह backup file सही नहीं है।","This backup file is not valid."));}
   };
   const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:clampGoal(d.dailyGoal+delta)}));
   const setGoal=(n:number)=>setData(d=>({...d,dailyGoal:clampGoal(n)}));
@@ -539,8 +553,8 @@ function AppShell(){
     const d=new Date(key+"T12:00:00");return d>=weekStart&&d<=previousWeekEnd;
   }).reduce((a,[,v])=>a+v.jap,0);
   const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
-  const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string}[];
-  const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string}[];
+  const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string;sourceEn?:string;verseTypeEn?:string;meaningEn?:string}[];
+  const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string;textEn?:string;labelEn?:string;topicEn?:string}[];
   const gallery=premanandPhotos as {id:string;title:string;caption:string;fileName:string;url:string;credit:string;license:string;page:string}[];
   const doha=verses[data.dohaIndex%verses.length];
   const timerText=String(Math.floor(remainingMs/60000)).padStart(2,"0")+":"+String(Math.floor(remainingMs/1000)%60).padStart(2,"0");
@@ -556,6 +570,22 @@ function AppShell(){
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={[s.button,small&&s.buttonSmall,quiet&&{backgroundColor:c.soft}]}>
       <Text style={[s.buttonText,{color:quiet?c.ink:"#201B42"},small&&{fontSize:13}]}>{label}</Text>
     </Pressable>;
+  const meditationToneOptions:MeditationTone[]=[...TONES.map(x=>x.id),"default","vibrate"];
+  const malaToneOptions:MalaTone[]=["off",...TONES.map(x=>x.id)];
+  /** Tapping a tone selects it and plays a short preview. */
+  const TonePicker=<T extends MeditationTone|MalaTone,>({value,options,onPick,onDark=false}:{value:T;options:T[];onPick:(t:T)=>void;onDark?:boolean})=>
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,justifyContent:onDark?"center":"flex-start",marginBottom:6}}>
+      {options.map(o=>{
+        const selected=value===o;
+        return <Pressable key={o} accessibilityRole="radio" accessibilityState={{selected}} accessibilityLabel={toneLabel(o,data.language)} accessibilityHint={isToneId(o)?L("चुनने पर ध्वनि सुनाई देगी","Plays a preview"):undefined}
+          onPress={()=>{onPick(o);if(isToneId(o))previewTone(o);else stopTone();}}
+          style={{paddingVertical:9,paddingHorizontal:13,borderRadius:999,borderWidth:1,
+            borderColor:selected?(onDark?"#F6C879":c.gold):(onDark?"rgba(255,248,237,0.3)":c.line),
+            backgroundColor:selected?(onDark?"rgba(246,200,121,0.22)":c.soft):"transparent"}}>
+          <Text style={{color:onDark?"#FFF8ED":c.ink,fontWeight:selected?"700":"500",fontSize:13}}>{(isToneId(o)?"♪  ":"")+toneLabel(o,data.language)}</Text>
+        </Pressable>;
+      })}
+    </View>;
   const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line}]}>
       <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
@@ -573,54 +603,54 @@ function AppShell(){
     </View>;
   };
   const navItems=[
-    {key:"साधना",symbol:"राम",label:"साधना"},
-        {key:"ध्यान",symbol:"☾",label:"ध्यान"},
-    {key:"वाणी",symbol:"❖",label:"वाणी"},
-    {key:"प्रगति",symbol:"◉",label:"प्रगति"},
-    {key:"अधिक",symbol:"⋯",label:"अधिक"}
+    {key:"साधना",symbol:"राम",label:L("साधना","Jap")},
+        {key:"ध्यान",symbol:"☾",label:L("ध्यान","Meditate")},
+    {key:"वाणी",symbol:"❖",label:L("वाणी","Wisdom")},
+    {key:"प्रगति",symbol:"◉",label:L("प्रगति","Progress")},
+    {key:"अधिक",symbol:"⋯",label:L("अधिक","More")}
   ];
 
-  if(!ready||!fontsLoaded||!authReady||(authUser&&dataOwnerUid!==authUser.uid))return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:night.bg}}><Text style={{color:"#FFF8ED",fontFamily:"Tiro"}}>राम नाम साधना तैयार हो रही है…</Text></View>;
+  if(!ready||!fontsLoaded||!authReady||(authUser&&dataOwnerUid!==authUser.uid))return <View style={{flex:1,justifyContent:"center",alignItems:"center",backgroundColor:night.bg}}><Text style={{color:"#FFF8ED"}}>{L("राम नाम साधना तैयार हो रही है…","Preparing Ram Naam Sadhana…")}</Text></View>;
 
   if(!authUser){
     return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:night.bg}}>
       <StatusBar style="light"/>
       <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={s.authGate}>
         <View style={s.authBrandMark}><Text style={s.authBrandRam}>राम</Text></View>
-        <Text style={s.authTitle}>राम नाम साधना</Text>
+        <Text style={s.authTitle}>{L("राम नाम साधना","Ram Naam Sadhana")}</Text>
         <Text style={s.authSubtitle}>YOUR PERSONAL SADHANA JOURNEY</Text>
         <View style={s.authCard}>
-          <Text style={s.authWelcome}>अपनी साधना सुरक्षित रखें</Text>
-          <Text style={s.authCopy}>अपने Google खाते से जुड़ें। आपका जाप इतिहास, माला, ध्यान और प्रगति आपके निजी खाते में बैकअप होंगे।</Text>
+          <Text style={s.authWelcome}>{L("अपनी साधना सुरक्षित रखें","Keep your sadhana safe")}</Text>
+          <Text style={s.authCopy}>{L("अपने Google खाते से जुड़ें। आपका जाप इतिहास, माला, ध्यान और प्रगति आपके निजी खाते में बैकअप होंगे।","Connect your Google account. Your jap history, malas, meditation and progress will be backed up to your private account.")}</Text>
           {firebaseConfigured?
             <Pressable accessibilityRole="button" accessibilityLabel="Continue with Google" accessibilityState={{disabled:signInBusy,busy:signInBusy}} disabled={signInBusy} onPress={handleGoogleLogin} style={[s.googleSignInButton,signInBusy&&{opacity:0.65}]}>
               <View style={s.googleG}><Text style={{fontSize:20,fontWeight:"900",color:"#4285F4"}}>G</Text></View>
-              <Text style={s.googleSignInText}>{signInBusy?"जुड़ रहे हैं…":"Continue with Google"}</Text>
+              <Text style={s.googleSignInText}>{signInBusy?L("जुड़ रहे हैं…","Connecting…"):"Continue with Google"}</Text>
             </Pressable>
             :
             <View style={s.authSetupNotice}>
-              <Text style={s.authSetupTitle}>Firebase setup बाकी है</Text>
-              <Text style={s.authCopy}>Firebase Console से प्रोजेक्ट बनाकर build variables जोड़ें। चरण FIREBASE_SETUP.md में हैं।</Text>
+              <Text style={s.authSetupTitle}>{L("Firebase setup बाकी है","Firebase setup is pending")}</Text>
+              <Text style={s.authCopy}>{L("Firebase Console से प्रोजेक्ट बनाकर build variables जोड़ें। चरण FIREBASE_SETUP.md में हैं।","Create a project in the Firebase Console and add the build variables. The steps are in FIREBASE_SETUP.md.")}</Text>
             </View>
           }
           {!!authError&&<Text accessibilityRole="alert" accessibilityLiveRegion="assertive" style={s.authError}>{authError}</Text>}
-          <Text style={s.authFootnote}>आपके पुराने इस-फ़ोन वाले जाप पहले Google खाते में सुरक्षित रूप से migrate होंगे।</Text>
+          <Text style={s.authFootnote}>{L("आपके पुराने इस-फ़ोन वाले जाप पहले Google खाते में सुरक्षित रूप से migrate होंगे।","The jap already saved on this phone will first be moved safely into your Google account.")}</Text>
         </View>
-        <Text style={s.authFooter}>श्री रामाय नमः  •  जय श्री राम</Text>
+        <Text style={s.authFooter}>{L("श्री रामाय नमः  •  जय श्री राम","Shri Ramaya Namah  •  Jai Shri Ram")}</Text>
       </LinearGradient>
     </SafeAreaView>;
   }
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
-    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} naamLabel={info.center} onTap={tap} onClose={()=>setAod(false)}/>}
+    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} naamLabel={info.center} language={data.language} onTap={tap} onClose={()=>setAod(false)}/>}
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
-        <Pressable accessibilityRole="button" accessibilityLabel={"नाम चुनें। अभी "+info.title+" चुना है"} accessibilityHint="दूसरा नाम या मंत्र चुनने के लिए खोलें" onPress={()=>{setCustomDraft(data.customNaam);setNaamOpen(true);}} style={{flex:1,flexDirection:"row",alignItems:"center",gap:11}}>
+        <Pressable accessibilityRole="button" accessibilityLabel={L("नाम चुनें। अभी ","Choose a name. Currently ")+info.title+L(" चुना है"," selected")} accessibilityHint={L("दूसरा नाम या मंत्र चुनने के लिए खोलें","Open to choose another name or mantra")} onPress={()=>{setCustomDraft(data.customNaam);setNaamOpen(true);}} style={{flex:1,flexDirection:"row",alignItems:"center",gap:11}}>
           <View style={s.brandMark}><LottieView source={require("./assets/animations/ram-aura.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.brandLottie}/><Text style={[s.brandRam,{fontSize:info.mark.length>3?12:16}]} numberOfLines={1} adjustsFontSizeToFit>{info.mark}</Text></View>
           <View style={{flex:1}}>
-            <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Text numberOfLines={1} style={[s.brandTitle,{color:c.ink,flexShrink:1}]}>{info.title} साधना</Text><Text style={{color:c.gold,fontSize:14,fontWeight:"900"}}>▾</Text></View>
-            <Text style={[s.brandSubtitle,{color:c.muted}]}>नाम बदलने के लिए दबाएँ</Text>
+            <View style={{flexDirection:"row",alignItems:"center",gap:6}}><Text numberOfLines={1} style={[s.brandTitle,{color:c.ink,flexShrink:1}]}>{info.title} {L("साधना","Sadhana")}</Text><Text style={{color:c.gold,fontSize:14,fontWeight:"900"}}>▾</Text></View>
+            <Text style={[s.brandSubtitle,{color:c.muted}]}>{L("नाम बदलने के लिए दबाएँ","Tap to change the name")}</Text>
           </View>
         </Pressable>
         <View style={[s.streakPill,{backgroundColor:c.surface,borderColor:c.line}]}>
@@ -641,10 +671,10 @@ function AppShell(){
           <View style={s.heroGlowOne}/><View style={s.heroGlowTwo}/>
           <View style={s.heroTop}>
             <View>
-                            <Text style={s.heroHeading}>नाम में ही शांति है</Text>
+                            <Text style={s.heroHeading}>{L("नाम में ही शांति है","Peace lives in the Name")}</Text>
             </View>
                       </View>
-          <Text style={s.heroInstruction}>एकाग्र मन से नाम का स्मरण करें</Text>
+          <Text style={s.heroInstruction}>{L("एकाग्र मन से नाम का स्मरण करें","Remember the Name with a focused mind")}</Text>
 
           <View style={s.malaWrap}>
             <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
@@ -671,24 +701,24 @@ function AppShell(){
               </View>
             </Animated.View>
             <Animated.View style={{transform:[{scale:japScale}]}}>
-              <Pressable accessibilityRole="button" accessibilityLabel={`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`} accessibilityHint="एक जाप जोड़ने के लिए टैप करें।" onPress={handleJapTap} style={s.malaTap}>
+              <Pressable accessibilityRole="button" accessibilityLabel={L(`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`,`Add ${info.title} jap. ${todayMalaValue} of ${malaSize} in today's mala. ${data.todayJap} jap today.`)} accessibilityHint={L("एक जाप जोड़ने के लिए टैप करें।","Tap to add one jap.")} onPress={handleJapTap} style={s.malaTap}>
                                 <Text style={[s.malaRam,{fontSize:centerFontSize(info.center),lineHeight:Math.round(centerFontSize(info.center)*1.3),textAlign:"center"}]}>{info.center}</Text>
                 <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / {malaSize}</Text></Text>
-                <Text style={s.malaTapHint}>जप के लिए दबाएँ</Text>
+                <Text style={s.malaTapHint}>{L("जप के लिए दबाएँ","Tap to chant")}</Text>
               </Pressable>
             </Animated.View>
           </View>
 
           <View style={s.heroBottom}>
-            <View><Text style={s.heroMetric}>{en(data.malasToday)} माला</Text><Text style={s.heroMetricSub}>आज पूर्ण</Text></View>
+            <View><Text style={s.heroMetric}>{en(data.malasToday)} {L("माला","malas")}</Text><Text style={s.heroMetricSub}>{L("आज पूर्ण","done today")}</Text></View>
             <View style={s.heroDivider}/>
-            <View><Text style={s.heroMetric}>{en(data.todayJap)}</Text><Text style={s.heroMetricSub}>आज के जाप</Text></View>
+            <View><Text style={s.heroMetric}>{en(data.todayJap)}</Text><Text style={s.heroMetricSub}>{L("आज के जाप","jap today")}</Text></View>
             <View style={s.heroDivider}/>
-            <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>कुल जाप</Text></View>
+            <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>{L("कुल जाप","Total jap")}</Text></View>
           </View>
           <View style={{flexDirection:"row",justifyContent:"center",gap:10,marginTop:14,flexWrap:"wrap"}}>
-<Pressable accessibilityRole="button" accessibilityLabel="पिछला जाप वापस लें" onPress={undo} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>↶  वापस</Text></Pressable>
-<Pressable accessibilityRole="button" accessibilityLabel="स्क्रीन बंद जैसा जप मोड खोलें" accessibilityHint="स्क्रीन लगभग काली दिखेगी, फिर भी टैप या वॉल्यूम बटन से जाप गिना जाएगा" onPress={()=>setAod(true)} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>🌙  स्क्रीन बंद जैसा मोड</Text></Pressable>
+<Pressable accessibilityRole="button" accessibilityLabel={L("पिछला जाप वापस लें","Undo last jap")} onPress={undo} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>{L("↶  वापस","↶  Undo")}</Text></Pressable>
+<Pressable accessibilityRole="button" accessibilityLabel={L("स्क्रीन बंद जैसा जप मोड खोलें","Open screen-off jap mode")} accessibilityHint={L("स्क्रीन लगभग काली दिखेगी, फिर भी टैप या वॉल्यूम बटन से जाप गिना जाएगा","The screen looks almost black, but taps and volume buttons still count jap")} onPress={()=>setAod(true)} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>{L("🌙  स्क्रीन बंद जैसा मोड","🌙  Screen-off mode")}</Text></Pressable>
 </View>
 {data.distractionFree&&<Pressable accessibilityRole="button" onPress={()=>setData(d=>({...d,distractionFree:false}))} style={s.undoLink}><Text style={s.undoText}>{t(data.language,"focusOff")}</Text></Pressable>}
         </LinearGradient>
@@ -696,34 +726,35 @@ function AppShell(){
         {!data.distractionFree&&<>
           <Card>
             <View style={[s.sectionRow,{marginBottom:12}]}>
-              <View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का संकल्प</Text><Text style={[s.sectionSub,{color:c.muted}]}>हर श्वास के साथ एक स्मरण</Text></View>
+              <View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("आज का संकल्प","Today's goal")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("हर श्वास के साथ एक स्मरण","One remembrance with every breath")}</Text></View>
               <Text style={[s.percentLabel,{color:c.gold}]}>{Math.round(todayGoalPct)}%</Text>
             </View>
             <View style={s.goalTop}>
-              <View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*malaSize)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>जाप • {en(data.dailyGoal)} माला का दैनिक लक्ष्य</Text></View>
+              <View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*malaSize)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>{L("जाप","jap")} • {en(data.dailyGoal)} {L("माला का दैनिक लक्ष्य","malas daily goal")}</Text></View>
               <View style={[s.goalIcon,{backgroundColor:c.soft}]}><Text style={{fontSize:20}}>✧</Text></View>
             </View>
             <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
-<Text style={{color:c.muted,fontSize:13,marginTop:10,fontWeight:"600"}}>{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0?"लक्ष्य में "+en(malasRemaining(data.todayJap,data.dailyGoal,malaSize))+" माला शेष":"🎉 आज का लक्ष्य पूर्ण — बहुत सुंदर 🙏"}</Text>
-<Text style={[s.settingLabel,{color:c.ink,marginTop:14}]}>रोज़ का लक्ष्य (माला)</Text>
+<Text style={{color:c.muted,fontSize:13,marginTop:10,fontWeight:"600"}}>{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0?L("लक्ष्य में ","Goal: ")+en(malasRemaining(data.todayJap,data.dailyGoal,malaSize))+L(" माला शेष"," malas left"):L("🎉 आज का लक्ष्य पूर्ण — बहुत सुंदर 🙏","🎉 Today's goal complete — beautiful 🙏")}</Text>
+<Text style={[s.settingLabel,{color:c.ink,marginTop:14}]}>{L("रोज़ का लक्ष्य (माला)","Daily goal (malas)")}</Text>
 <View style={s.chipsRow}>{GOAL_PRESETS.map(n=><Chip key={n} label={String(n)} active={data.dailyGoal===n} onPress={()=>setGoal(n)}/>)}</View>
-<View style={s.goalControls}><Button label="− 1" small quiet onPress={()=>updateGoal(-1)}/><Text style={[s.goalMalaLabel,{color:c.ink}]}>{en(data.dailyGoal)} माला</Text><Button label="+ 1" small quiet onPress={()=>updateGoal(1)}/></View>
+<View style={s.goalControls}><Button label="− 1" small quiet onPress={()=>updateGoal(-1)}/><Text style={[s.goalMalaLabel,{color:c.ink}]}>{en(data.dailyGoal)} {L("माला","malas")}</Text><Button label="+ 1" small quiet onPress={()=>updateGoal(1)}/></View>
           </Card>
 
           <View style={s.sectionRow}>
-            <View><Text style={[s.sectionTitle,{color:c.ink}]}>मन का एक विचार</Text><Text style={[s.sectionSub,{color:c.muted}]}>राम जी का आज का दोहा</Text></View>
+            <View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("मन का एक विचार","A thought for the mind")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("राम जी का आज का दोहा","Today's verse on Ram Naam")}</Text></View>
             <Text style={{color:c.gold,fontSize:22}}>✺</Text>
           </View>
           <LinearGradient colors={dark?["#18223A","#202B45"]:["#FFF9F0","#F4EADD"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.dohaCard,{borderColor:c.line}]}>
             <Text style={[s.dohaQuote,{color:c.gold}]}>“</Text>
             <Text style={[s.dohaText,{color:c.ink}]}>{doha.text}</Text>
-            <Text style={[s.dohaSource,{color:c.muted}]}>{doha.source}</Text>
-            <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>शब्दों को धीरे पढ़ें, भाव को महसूस करें</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>अगला  →</Text></Pressable></View>
+            {data.language==="en"&&!!doha.meaningEn&&<Text style={[s.voiceMeaning,{color:c.muted}]}>{doha.meaningEn}</Text>}
+            <Text style={[s.dohaSource,{color:c.muted}]}>{L(doha.source,doha.sourceEn||doha.source)}</Text>
+            <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>{L("शब्दों को धीरे पढ़ें, भाव को महसूस करें","Read slowly, feel the meaning")}</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("अगला  →","Next  →")}</Text></Pressable></View>
           </LinearGradient>
           <Pressable onPress={()=>selectTab("ध्यान")} style={{marginTop:8,marginBottom:8}}>
             <LinearGradient colors={["#D87832","#B84E2F"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.meditationBanner}>
               <View style={s.bannerIcon}><Text style={{fontSize:21,color:"#FFF5E8"}}>☾</Text></View>
-              <View style={{flex:1}}><Text style={s.bannerTitle}>कुछ पल स्वयं के लिए</Text><Text style={s.bannerSub}>ध्यान शुरू करें · 12 से 360 मिनट</Text></View>
+              <View style={{flex:1}}><Text style={s.bannerTitle}>{L("कुछ पल स्वयं के लिए","A few moments for yourself")}</Text><Text style={s.bannerSub}>{L("ध्यान शुरू करें · अपनी अवधि चुनें","Start meditating · choose any length")}</Text></View>
               <Text style={s.bannerArrow}>→</Text>
             </LinearGradient>
           </Pressable>
@@ -731,141 +762,149 @@ function AppShell(){
       </>}
 
       {tab==="प्रगति"&&<View style={{flexDirection:"row",backgroundColor:c.soft,borderRadius:999,padding:4,marginBottom:14}}>
-{([["journey","सफ़र"],["sankalp","एक करोड़ संकल्प"]] as const).map(([k,label])=><Pressable key={k} accessibilityRole="tab" accessibilityState={{selected:progressView===k}} onPress={()=>setProgressView(k)} style={{flex:1,paddingVertical:10,borderRadius:999,alignItems:"center",backgroundColor:progressView===k?c.gold:"transparent"}}><Text style={{fontWeight:"800",color:progressView===k?"#201B42":c.muted}}>{label}</Text></Pressable>)}
+{([["journey",L("सफ़र","Journey")],["sankalp",L("एक करोड़ संकल्प","1 Crore Sankalp")]] as const).map(([k,label])=><Pressable key={k} accessibilityRole="tab" accessibilityState={{selected:progressView===k}} onPress={()=>setProgressView(k)} style={{flex:1,paddingVertical:10,borderRadius:999,alignItems:"center",backgroundColor:progressView===k?c.gold:"transparent"}}><Text style={{fontWeight:"800",color:progressView===k?"#201B42":c.muted}}>{label}</Text></Pressable>)}
 </View>}
 {tab==="प्रगति"&&progressView==="sankalp"&&<>
-        <SectionTitle children="एक करोड़ का संकल्प" sub="31 दिसंबर 2027 तक • हर नाम एक कदम"/>
+        <SectionTitle children={L("एक करोड़ का संकल्प","The 1 Crore Sankalp")} sub={L("31 दिसंबर 2027 तक • हर नाम एक कदम","By 31 December 2027 • every name is a step")}/>
         <LinearGradient colors={dark?["#182341","#272755"]:["#24214D","#4A3C70"]} style={s.targetHero}>
           <Text style={s.targetEyebrow}>YOUR RAM NAAM JOURNEY</Text>
           <Text style={s.targetNumber}>{stats.percent.toFixed(2)}%</Text>
           <View style={s.progressTrackDark}><LinearGradient colors={["#ECA04D","#F7D68A"]} style={[s.progressFill,{width:(Math.max(stats.percent>0?1:0,stats.percent)+"%") as `${number}%`}]}/></View>
-          <Text style={s.targetSub}>{en(data.totalJap)} / 1,00,00,000 जाप</Text>
-          <Text style={s.targetQuote}>धीरे चलें, पर श्रद्धा से चलते रहें।</Text>
+          <Text style={s.targetSub}>{en(data.totalJap)} / 1,00,00,000 {L("जाप","jap")}</Text>
+          <Text style={s.targetQuote}>{L("धीरे चलें, पर श्रद्धा से चलते रहें।","Go slowly, but keep going with faith.")}</Text>
         </LinearGradient>
         <View style={s.metricGrid}>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>शेष जाप</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.remaining)}</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>दिन शेष</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.daysLeft)}</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>रोज़ ज़रूरी</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.neededMalasPerDay)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>माला / दिन</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>वर्तमान लक्ष्य</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.dailyGoal)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>माला / दिन</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("शेष जाप","Jap remaining")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.remaining)}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("दिन शेष","Days left")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.daysLeft)}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("रोज़ ज़रूरी","Needed daily")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.neededMalasPerDay)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("माला / दिन","malas / day")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("वर्तमान लक्ष्य","Current goal")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.dailyGoal)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("माला / दिन","malas / day")}</Text></Card>
         </View>
-        <Card><SectionTitle children="आपकी अनुमानित यात्रा" sub="वर्तमान दैनिक लक्ष्य जारी रखने पर"/>
-          <Text style={[s.projectionNumber,{color:c.ink}]}>{en(stats.projected)} <Text style={[s.goalOf,{color:c.muted}]}>जाप</Text></Text>
+        <Card><SectionTitle children={L("आपकी अनुमानित यात्रा","Your projected journey")} sub={L("वर्तमान दैनिक लक्ष्य जारी रखने पर","If you keep your current daily goal")}/>
+          <Text style={[s.projectionNumber,{color:c.ink}]}>{en(stats.projected)} <Text style={[s.goalOf,{color:c.muted}]}>{L("जाप","jap")}</Text></Text>
           <View style={[s.notice,{backgroundColor:stats.shortfall?(dark?"#482E32":"#FFF0E9"):(dark?"#203F38":"#EAF6EF")}]}>
             <Text style={{fontSize:18}}>{stats.shortfall?"↗":"✦"}</Text>
-            <Text style={{flex:1,color:stats.shortfall?"#D66C4C":"#3C9A6C",fontWeight:"700"}}>{stats.shortfall?"वर्तमान दैनिक लक्ष्य से 1 करोड़ पूरा नहीं होगा। आवश्यक माला बढ़ाने पर विचार करें।":"आपकी वर्तमान गति लक्ष्य तक पहुँच सकती है।"}</Text>
+            <Text style={{flex:1,color:stats.shortfall?"#D66C4C":"#3C9A6C",fontWeight:"700"}}>{stats.shortfall?L("वर्तमान दैनिक लक्ष्य से 1 करोड़ पूरा नहीं होगा। आवश्यक माला बढ़ाने पर विचार करें।","Your current daily goal will not reach 1 crore. Consider increasing your daily malas."):L("आपकी वर्तमान गति लक्ष्य तक पहुँच सकती है।","At your current pace you can reach the goal.")}</Text>
           </View>
-          <Text style={[s.helperText,{color:c.muted}]}>यह अनुमान हर दिन आपके कुल जाप और शेष दिनों के आधार पर बदलता है।</Text>
+          <Text style={[s.helperText,{color:c.muted}]}>{L("यह अनुमान हर दिन आपके कुल जाप और शेष दिनों के आधार पर बदलता है।","This estimate updates every day based on your total jap and the days left.")}</Text>
         </Card>
         <Card>
-          <SectionTitle children="5,000 नाम के उत्सव" sub="हर पड़ाव आपकी साधना की एक स्मृति है"/>
+          <SectionTitle children={L("5,000 नाम के उत्सव","5,000-name celebrations")} sub={L("हर पड़ाव आपकी साधना की एक स्मृति है","Every milestone is a memory of your sadhana")}/>
           {(data.milestoneHistory||[]).length
             ?(data.milestoneHistory||[]).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
-                <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} जाप पूरे</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
+                <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} {L("जाप पूरे","jap completed")}</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
                 <Text style={{color:c.gold,fontWeight:"900"}}>✦</Text>
               </View>)
-            :<Text style={[s.helperText,{color:c.muted}]}>पहला उत्सव 5,000 कुल जाप पर दर्ज होगा।</Text>}
+            :<Text style={[s.helperText,{color:c.muted}]}>{L("पहला उत्सव 5,000 कुल जाप पर दर्ज होगा।","Your first celebration will be recorded at 5,000 total jap.")}</Text>}
         </Card>
       </>}
 
       {tab==="ध्यान"&&<>
-        <SectionTitle children="ध्यान में उतरें" sub="श्वास को सहज रहने दें • मन को स्थिर होने दें"/>
+        <SectionTitle children={L("ध्यान में उतरें","Settle into meditation")} sub={L("श्वास को सहज रहने दें • मन को स्थिर होने दें","Let the breath be easy • let the mind be still")}/>
         <LinearGradient colors={dark?["#171E3A","#262654","#402F55"]:["#29234E","#4B3B70","#795044"]} style={s.meditationHero}>
           <Text style={s.targetEyebrow}>SILENCE IS A PRACTICE</Text>
-          <Text style={s.meditationHeading}>शांत हो जाएँ।</Text>
-          <Text style={s.meditationSub}>यह समय केवल आपका है।</Text>
+          <Text style={s.meditationHeading}>{L("शांत हो जाएँ।","Be still.")}</Text>
+          <Text style={s.meditationSub}>{L("यह समय केवल आपका है।","This time is yours alone.")}</Text>
           <View style={s.timerRingOuter}><LottieView source={require("./assets/animations/breathing-orbit.json")} autoPlay={!data.reduceMotion} loop={!data.reduceMotion} style={s.breathingLottie}/><View style={s.timerRingMiddle}><View style={s.timerRingInner}>
             <Text style={s.timerText}>{session?timerText:String(medChoice).padStart(2,"0")+":00"}</Text>
             <Text style={s.timerCaption}>{session?(session.pausedAt?"PAUSED":"REMAINING"):"MINUTES"}</Text>
           </View></View></View>
-          {!session?<><Text style={s.durationTitle}>ध्यान की अवधि चुनें</Text><View style={s.durationGrid}>{durations.map(n=><Pressable key={n} onPress={()=>setMedChoice(n)} style={[s.durationButton,medChoice===n&&s.durationSelected]}><Text style={[s.durationText,medChoice===n&&{color:"#251D42"}]}>{n}</Text><Text style={[s.durationUnit,medChoice===n&&{color:"#5C4B59"}]}>मिनट</Text></Pressable>)}</View><Pressable onPress={startMeditation} style={s.beginButton}><Text style={s.beginButtonText}>ध्यान आरंभ करें  →</Text></Pressable></>:<View style={s.row}>
-            {session.pausedAt?<Pressable onPress={resumeMeditation} style={s.beginButton}><Text style={s.beginButtonText}>जारी रखें</Text></Pressable>:<Pressable onPress={pauseMeditation} style={s.pauseButton}><Text style={s.pauseText}>विराम दें</Text></Pressable>}
-            <Pressable onPress={stopMeditation} style={s.stopButton}><Text style={s.stopText}>समाप्त करें</Text></Pressable>
+          {!session?<><Text style={s.durationTitle}>{L("ध्यान की अवधि चुनें","Choose meditation length")}</Text><View style={s.durationGrid}>{durations.map(n=><Pressable key={n} onPress={()=>setMedChoice(n)} style={[s.durationButton,medChoice===n&&s.durationSelected]}><Text style={[s.durationText,medChoice===n&&{color:"#251D42"}]}>{n}</Text><Text style={[s.durationUnit,medChoice===n&&{color:"#5C4B59"}]}>{L("मिनट","min")}</Text></Pressable>)}</View>
+          <View style={{flexDirection:"row",justifyContent:"center",alignItems:"center",gap:8,marginTop:12}}>
+            {[-5,-1].map(d=><Pressable key={d} accessibilityRole="button" accessibilityLabel={L(Math.abs(d)+" मिनट कम",Math.abs(d)+" minutes less")} onPress={()=>setMedChoice(m=>Math.max(1,m+d))} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700"}}>{d}</Text></Pressable>)}
+            <Text accessibilityLiveRegion="polite" style={{color:"#FFF8ED",fontWeight:"700",fontSize:16,minWidth:84,textAlign:"center"}}>{medChoice} {L("मिनट","min")}</Text>
+            {[1,5].map(d=><Pressable key={d} accessibilityRole="button" accessibilityLabel={L(d+" मिनट अधिक",d+" minutes more")} onPress={()=>setMedChoice(m=>Math.min(720,m+d))} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700"}}>+{d}</Text></Pressable>)}
+          </View>
+          <Text style={[s.durationTitle,{marginTop:18,textAlign:"center"}]}>{L("समाप्ति पर ध्वनि","Sound when it ends")}</Text>
+          <TonePicker onDark value={data.meditationTone} options={meditationToneOptions} onPick={t=>setData(d=>({...d,meditationTone:t}))}/>
+          <Pressable onPress={startMeditation} style={s.beginButton}><Text style={s.beginButtonText}>{L("ध्यान आरंभ करें  →","Begin meditation  →")}</Text></Pressable></>:<View style={s.row}>
+            {session.pausedAt?<Pressable onPress={resumeMeditation} style={s.beginButton}><Text style={s.beginButtonText}>{L("जारी रखें","Resume")}</Text></Pressable>:<Pressable onPress={pauseMeditation} style={s.pauseButton}><Text style={s.pauseText}>{L("विराम दें","Pause")}</Text></Pressable>}
+            <Pressable onPress={stopMeditation} style={s.stopButton}><Text style={s.stopText}>{L("समाप्त करें","End")}</Text></Pressable>
           </View>}
-          <Text style={s.timerFootnote}>स्क्रीन लॉक होने पर भी समय की गणना जारी रहती है। समाप्ति पर फ़ोन सूचना और घंटी देगा।</Text>
+          <Text style={s.timerFootnote}>{L("स्क्रीन लॉक होने पर भी समय की गणना जारी रहती है। समाप्ति पर फ़ोन सूचना और घंटी देगा।","The timer keeps running even when the screen is locked. When it ends, your phone shows a notification and plays your chosen tone.")}</Text>
         </LinearGradient>
-        <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>आज का ध्यान</Text><Text style={[s.sectionSub,{color:c.muted}]}>आपके शांत पलों का लेखा</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} मिनट</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:(Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%") as `${number}%`}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी</Text></Card>
-        <Card><SectionTitle children="आपके ध्यान सत्र" sub="अभ्यास का इतिहास"/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} मिनट ध्यान</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>आपका पहला ध्यान सत्र यहाँ दिखाई देगा।</Text>}</Card>
+        <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("आज का ध्यान","Today's meditation")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("आपके शांत पलों का लेखा","A record of your quiet moments")}</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} {L("मिनट","min")}</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:(Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%") as `${number}%`}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} {L("सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी","sessions done • calm practice, no hurry")}</Text></Card>
+        <Card><SectionTitle children={L("आपके ध्यान सत्र","Your meditation sessions")} sub={L("अभ्यास का इतिहास","Practice history")}/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} {L("मिनट ध्यान","min meditation")}</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>{L("आपका पहला ध्यान सत्र यहाँ दिखाई देगा।","Your first meditation session will appear here.")}</Text>}</Card>
 
       </>}
 
       {tab==="वाणी"&&<>
-        <SectionTitle children="नाम की वाणी" sub="रामचरितमानस • संत-वचन • स्मरण"/>
+        <SectionTitle children={L("नाम की वाणी","Words on the Name")} sub={L("रामचरितमानस • संत-वचन • स्मरण","Ramcharitmanas • words of saints • remembrance")}/>
         <View style={s.chipsRow}>
-          <Chip label="रामचरितमानस" active={voiceTab==="मानस"} onPress={()=>setVoiceTab("मानस")}/>
-          <Chip label="प्रेमानंद जी महाराज" active={voiceTab==="महाराज जी"} onPress={()=>setVoiceTab("महाराज जी")}/>
+          <Chip label={L("रामचरितमानस","Ramcharitmanas")} active={voiceTab==="मानस"} onPress={()=>setVoiceTab("मानस")}/>
+          <Chip label={L("प्रेमानंद जी महाराज","Premanand Ji Maharaj")} active={voiceTab==="महाराज जी"} onPress={()=>setVoiceTab("महाराज जी")}/>
         </View>
         {voiceTab==="मानस"?<>
           <Card>
-            <Text style={[s.voiceIntro,{color:c.gold}]}>गोस्वामी तुलसीदास जी • बालकाण्ड</Text>
-            <Text style={[s.sectionTitle,{color:c.ink,marginTop:5}]}>श्रीराम-नाम की महिमा</Text>
-            <Text style={[s.helperText,{color:c.muted}]}>दोहा और चौपाइयाँ • मूल पद, प्रसंग और सरल भावार्थ</Text>
+            <Text style={[s.voiceIntro,{color:c.gold}]}>{L("गोस्वामी तुलसीदास जी • बालकाण्ड","Goswami Tulsidas ji • Bal Kand")}</Text>
+            <Text style={[s.sectionTitle,{color:c.ink,marginTop:5}]}>{L("श्रीराम-नाम की महिमा","The glory of Shri Ram Naam")}</Text>
+            <Text style={[s.helperText,{color:c.muted}]}>{L("दोहा और चौपाइयाँ • मूल पद, प्रसंग और सरल भावार्थ","Doha and chaupai • original verse, context and simple meaning")}</Text>
           </Card>
           {verses.map((v,i)=><Card key={"manas-"+i}>
             <View style={s.voiceCardTop}>
-              <Text style={[s.voiceType,{color:c.gold}]}>{v.verseType||"पद"}</Text>
+              <Text style={[s.voiceType,{color:c.gold}]}>{L(v.verseType||"पद",v.verseTypeEn||"Verse")}</Text>
               <Text style={[s.voiceIndex,{color:c.muted}]}>{i+1} / {verses.length}</Text>
             </View>
             <Text style={[s.voiceVerse,{color:c.ink}]}>{v.text}</Text>
-            {!!v.meaning&&<Text style={[s.voiceMeaning,{color:c.muted}]}>{v.meaning}</Text>}
-            <Text style={[s.dohaSource,{color:c.muted}]}>{v.source}</Text>
+            {!!v.meaning&&<Text style={[s.voiceMeaning,{color:c.muted}]}>{L(v.meaning,v.meaningEn||v.meaning)}</Text>}
+            <Text style={[s.dohaSource,{color:c.muted}]}>{L(v.source,v.sourceEn||v.source)}</Text>
             <View style={s.dohaFooter}>
-              <Pressable onPress={()=>shareVerse(v.text,v.source)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>↗ साझा करें</Text></Pressable>
-              {!!v.sourceUrl&&<Pressable onPress={()=>Linking.openURL(v.sourceUrl!)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>मूल स्रोत</Text></Pressable>}
+              <Pressable onPress={()=>shareVerse(v.text,L(v.source,v.sourceEn||v.source))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("↗ साझा करें","↗ Share")}</Text></Pressable>
+              {!!v.sourceUrl&&<Pressable onPress={()=>Linking.openURL(v.sourceUrl!)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("मूल स्रोत","Original source")}</Text></Pressable>}
             </View>
           </Card>)}
         </>:<>
           <Card>
-            <Text style={[s.voiceIntro,{color:c.gold}]}>श्री हित प्रेमानंद गोविंद शरण जी महाराज</Text>
-            <Text style={[s.sectionTitle,{color:c.ink,marginTop:5}]}>नाम-जप पर सत्संग से प्रेरणा</Text>
-            <Text style={[s.helperText,{color:c.muted}]}>नीचे दिए वाक्य प्रकाशित सत्संग-लेखों का हिन्दी भाव-सार हैं, शब्दशः उद्धरण नहीं। हर कार्ड में मूल लेख का लिंक दिया है।</Text>
+            <Text style={[s.voiceIntro,{color:c.gold}]}>{L("श्री हित प्रेमानंद गोविंद शरण जी महाराज","Shri Hit Premanand Govind Sharan Ji Maharaj")}</Text>
+            <Text style={[s.sectionTitle,{color:c.ink,marginTop:5}]}>{L("नाम-जप पर सत्संग से प्रेरणा","Inspiration on naam jap from satsang")}</Text>
+            <Text style={[s.helperText,{color:c.muted}]}>{L("नीचे दिए वाक्य प्रकाशित सत्संग-लेखों का हिन्दी भाव-सार हैं, शब्दशः उद्धरण नहीं। हर कार्ड में मूल लेख का लिंक दिया है।","The lines below summarise published satsang articles in English; they are not word-for-word quotes. Each card links to the original article.")}</Text>
           </Card>
           {teachings.map((q,i)=><Card key={"teach-"+i}>
             <View style={s.voiceCardTop}>
-              <Text style={[s.voiceType,{color:c.gold}]}>{q.topic}</Text>
+              <Text style={[s.voiceType,{color:c.gold}]}>{L(q.topic,q.topicEn||q.topic)}</Text>
               <Text style={[s.voiceIndex,{color:c.muted}]}>{i+1}</Text>
             </View>
-            <Text style={[s.voiceVerse,{color:c.ink}]}>{q.text}</Text>
-            <Text style={[s.voiceType,{color:c.muted,marginTop:10}]}>{q.label}</Text>
+            <Text style={[s.voiceVerse,{color:c.ink,fontFamily:undefined}]}>{L(q.text,q.textEn||q.text)}</Text>
+            <Text style={[s.voiceType,{color:c.muted,marginTop:10}]}>{L(q.label,q.labelEn||q.label)}</Text>
             <Text style={[s.dohaSource,{color:c.muted}]}>{q.source}</Text>
             <View style={s.dohaFooter}>
-              <Pressable onPress={()=>shareVerse(q.text,"प्रेमानंद जी महाराज के सत्संग का भाव-सार")} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>↗ साझा करें</Text></Pressable>
-              <Pressable onPress={()=>Linking.openURL(q.sourceUrl)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>मूल लेख</Text></Pressable>
+              <Pressable onPress={()=>shareVerse(L(q.text,q.textEn||q.text),L("प्रेमानंद जी महाराज के सत्संग का भाव-सार","Essence of Premanand Ji Maharaj's satsang"))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("↗ साझा करें","↗ Share")}</Text></Pressable>
+              <Pressable onPress={()=>Linking.openURL(q.sourceUrl)} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("मूल लेख","Original article")}</Text></Pressable>
             </View>
           </Card>)}
         </>}
         <Card>
-          <SectionTitle children="प्रेमानंद जी महाराज के चित्र" sub="सार्वजनिक CC0 चित्र • Beenu2024"/>
-          <Text style={[s.helperText,{color:c.muted,marginTop:0}]}>चित्र Wikimedia Commons पर CC0 1.0 के अंतर्गत उपलब्ध हैं। एक बार डाउनलोड करने के बाद इन्हें बिना इंटरनेट के देखा जा सकेगा।</Text>
+          <SectionTitle children={L("प्रेमानंद जी महाराज के चित्र","Photos of Premanand Ji Maharaj")} sub={L("सार्वजनिक CC0 चित्र • Beenu2024","Public CC0 photos • Beenu2024")}/>
+          <Text style={[s.helperText,{color:c.muted,marginTop:0}]}>{L("चित्र Wikimedia Commons पर CC0 1.0 के अंतर्गत उपलब्ध हैं। एक बार डाउनलोड करने के बाद इन्हें बिना इंटरनेट के देखा जा सकेगा।","The photos are on Wikimedia Commons under CC0 1.0. After downloading once, you can view them without internet.")}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingVertical:10}}>
             {gallery.map(photo=><View key={photo.id} style={[s.premanandPhotoCard,{backgroundColor:c.surface2,borderColor:c.line}]}>
               <Image source={{uri:data.maharajPhotoUris?.[photo.id]||photo.url}} style={s.premanandPhoto}/>
-              <Text style={[s.historyTitle,{color:c.ink,marginTop:8}]}>{photo.title}</Text>
-              <Text style={[s.historySub,{color:c.muted}]}>{photo.caption}</Text>
-              <Text style={[s.historySub,{color:c.muted}]}>श्रेय: {photo.credit} • {photo.license}</Text>
-              <Pressable onPress={()=>Linking.openURL(photo.page)} style={{marginTop:7}}><Text style={{color:c.gold,fontSize:11,fontWeight:"800"}}>लाइसेंस / स्रोत ↗</Text></Pressable>
+              <Text style={[s.historyTitle,{color:c.ink,marginTop:8}]}>{L(photo.title,(photo as {titleEn?:string}).titleEn||photo.title)}</Text>
+              <Text style={[s.historySub,{color:c.muted}]}>{L(photo.caption,(photo as {captionEn?:string}).captionEn||photo.caption)}</Text>
+              <Text style={[s.historySub,{color:c.muted}]}>{L("श्रेय:","Credit:")} {photo.credit} • {photo.license}</Text>
+              <Pressable onPress={()=>Linking.openURL(photo.page)} style={{marginTop:7}}><Text style={{color:c.gold,fontSize:11,fontWeight:"800"}}>{L("लाइसेंस / स्रोत ↗","License / source ↗")}</Text></Pressable>
             </View>)}
           </ScrollView>
-          <Button label={photoBusy?"चित्र डाउनलोड हो रहे हैं…":"चित्र ऑफलाइन सेव करें"} onPress={downloadMaharajGallery}/>
-          <Text style={[s.helperText,{color:c.muted}]}>पहली बार डाउनलोड के लिए इंटरनेट चाहिए।</Text>
+          <Button label={photoBusy?L("चित्र डाउनलोड हो रहे हैं…","Downloading photos…"):L("चित्र ऑफलाइन सेव करें","Save photos offline")} onPress={downloadMaharajGallery}/>
+          <Text style={[s.helperText,{color:c.muted}]}>{L("पहली बार डाउनलोड के लिए इंटरनेट चाहिए।","Internet is needed for the first download.")}</Text>
         </Card>
       </>}
 
       {tab==="प्रगति"&&progressView==="journey"&&<>
-        <SectionTitle children="आपकी साधना का सफ़र" sub="छोटे अभ्यास, गहरी शांति"/>
+        <SectionTitle children={L("आपकी साधना का सफ़र","Your sadhana journey")} sub={L("छोटे अभ्यास, गहरी शांति","Small practice, deep peace")}/>
         <View style={[s.ringsCard,{backgroundColor:c.surface,borderColor:c.line}]}>
           <View style={s.ringPair}>
-            <ActivityRing label="Jap" value={data.todayJap} goal={data.dailyGoal*malaSize} color={c.gold} unit="जाप"/>
-            <ActivityRing label="Dhyan" value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit="मिनट"/>
+            <ActivityRing label="Jap" value={data.todayJap} goal={data.dailyGoal*malaSize} color={c.gold} unit={L("जाप","jap")}/>
+            <ActivityRing label="Dhyan" value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit={L("मिनट","min")}/>
           </View>
-          <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>आज की साधना • दैनिक लक्ष्य के सापेक्ष</Text>
+          <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>{L("आज की साधना • दैनिक लक्ष्य के सापेक्ष","Today's sadhana • compared with your daily goal")}</Text>
         </View>
         <View style={s.metricGrid}>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>आज</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.todayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>कल</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(yesterdayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>इस सप्ताह</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(this7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>पिछला सप्ताह</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(previous7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("आज","Today")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.todayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("कल","Yesterday")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(yesterdayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("इस सप्ताह","This week")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(this7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("पिछला सप्ताह","Last week")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(previous7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
         </View>
-        <Card><SectionTitle children="सात दिनों की लय" sub="हर बार लौटना ही अभ्यास है"/>
+        <Card><SectionTitle children={L("सात दिनों की लय","Your 7-day rhythm")} sub={L("हर बार लौटना ही अभ्यास है","Coming back each time is the practice")}/>
           <View style={s.chart}>{days.map(d=>{
             const max=Math.max(1,...days.map(x=>x.jap));
             return <View key={d.key} style={s.barColumn}>
@@ -876,25 +915,25 @@ function AppShell(){
           })}</View>
         </Card>
         <View style={s.metricGrid}>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>वर्तमान क्रम</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.streak)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>दिन</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>सबसे लंबा क्रम</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(Math.max(data.streak,longestStreak(data.days,data.todayKey,data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>दिन</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>औसत / सक्रिय दिन</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(averageActive(lastNDays(data.days,30,new Date(),data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>जाप</Text></Card>
-          <Card><Text style={[s.metricLabel,{color:c.muted}]}>कुल जाप</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.totalJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>नाम</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("वर्तमान क्रम","Current streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.streak)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("सबसे लंबा क्रम","Longest streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(Math.max(data.streak,longestStreak(data.days,data.todayKey,data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("औसत / सक्रिय दिन","Average / active day")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(averageActive(lastNDays(data.days,30,new Date(),data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
+          <Card><Text style={[s.metricLabel,{color:c.muted}]}>{L("कुल जाप","Total jap")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.totalJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("नाम","names")}</Text></Card>
         </View>
-        {Object.keys(data.naamTotals||{}).length>0&&<Card><SectionTitle children="नाम अनुसार जाप" sub="आपने किस नाम का कितना जप किया"/>
+        {Object.keys(data.naamTotals||{}).length>0&&<Card><SectionTitle children={L("नाम अनुसार जाप","Jap by name")} sub={L("आपने किस नाम का कितना जप किया","How much you have chanted each name")}/>
           {(()=>{
             const entries=Object.entries(data.naamTotals).sort((a,b)=>b[1]-a[1]);
             const max=Math.max(1,entries[0][1]);
             return entries.map(([id,count])=>{
-              const n=naamInfo(id,data.customNaam);
+              const n=naamInfo(id,data.customNaam,data.language);
               return <View key={id} style={{marginBottom:10}}>
-                <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:4}}><Text style={{color:c.ink,fontWeight:"700"}}>{id==="custom"?(data.customNaam||"मेरा नाम"):n.title}</Text><Text style={{color:c.muted,fontWeight:"700"}}>{en(count)}</Text></View>
+                <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:4}}><Text style={{color:c.ink,fontWeight:"700"}}>{id==="custom"?(data.customNaam||L("मेरा नाम","My name")):n.title}</Text><Text style={{color:c.muted,fontWeight:"700"}}>{en(count)}</Text></View>
                 <View style={{height:8,borderRadius:4,backgroundColor:c.soft,overflow:"hidden"}}><View style={{height:8,width:`${Math.max(4,Math.round(100*count/max))}%` as `${number}%`,backgroundColor:c.gold,borderRadius:4}}/></View>
               </View>;
             });
           })()}
         </Card>}
-        <Card><SectionTitle children="पिछले 35 दिन" sub="गहरा रंग = लक्ष्य के निकट या पूर्ण"/>
+        <Card><SectionTitle children={L("पिछले 35 दिन","Last 35 days")} sub={L("गहरा रंग = लक्ष्य के निकट या पूर्ण","Darker = closer to or reached your goal")}/>
           {(()=>{
             const goalJap=data.dailyGoal*(data.malaSize||108);
             const cells=lastNDays(data.days,35,new Date(),data.todayJap);
@@ -902,8 +941,8 @@ function AppShell(){
             const hit=cells.filter(x=>heatLevel(x.jap,goalJap)===3).length;
             const opacity=[0,0.28,0.6,1];
             return <>
-              <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}>{WEEKDAY_HI.map((w,i)=><Text key={i} style={{width:"13%",textAlign:"center",fontSize:11,color:c.muted}}>{w}</Text>)}</View>
-              <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}} accessibilityLabel={"पिछले 35 दिनों में "+active+" दिन जप हुआ, "+hit+" दिन लक्ष्य पूर्ण"}>
+              <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}>{(data.language==="en"?WEEKDAY_EN:WEEKDAY_HI).map((w,i)=><Text key={i} style={{width:"13%",textAlign:"center",fontSize:11,color:c.muted}}>{w}</Text>)}</View>
+              <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}} accessibilityLabel={L("पिछले 35 दिनों में ","In the last 35 days, ")+active+L(" दिन जप हुआ, "," days with jap, ")+hit+L(" दिन लक्ष्य पूर्ण"," days goal met")}>
                 {Array.from({length:cells[0].weekday}).map((_,i)=><View key={"pad"+i} style={{width:"13%",aspectRatio:1,marginBottom:6}}/>)}
                 {cells.map(cell=>{
                   const lvl=heatLevel(cell.jap,goalJap);
@@ -912,70 +951,76 @@ function AppShell(){
                   </View>;
                 })}
               </View>
-              <Text style={[s.helperText,{color:c.muted,marginTop:4}]}>{active} दिन जप किया  ·  {hit} दिन लक्ष्य पूर्ण</Text>
+              <Text style={[s.helperText,{color:c.muted,marginTop:4}]}>{active} {L("दिन जप किया","days with jap")}  ·  {hit} {L("दिन लक्ष्य पूर्ण","days goal met")}</Text>
             </>;
           })()}
         </Card>
-        <Card><SectionTitle children="आपका सर्वश्रेष्ठ दिन" sub="अब तक का सबसे अधिक जाप"/>
-          <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>जाप</Text></Text>
-          <Text style={[s.helperText,{color:c.muted}]}>आपकी निरंतरता ही आपकी उपलब्धि है।</Text>
+        <Card><SectionTitle children={L("आपका सर्वश्रेष्ठ दिन","Your best day")} sub={L("अब तक का सबसे अधिक जाप","Most jap in a single day so far")}/>
+          <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>{L("जाप","jap")}</Text></Text>
+          <Text style={[s.helperText,{color:c.muted}]}>{L("आपकी निरंतरता ही आपकी उपलब्धि है।","Your consistency is your achievement.")}</Text>
         </Card>
-        <Pressable accessibilityRole="button" accessibilityLabel="अपनी साधना साझा करें" onPress={()=>{void Share.share({message:"🙏 राम राम! आज मैंने "+en(data.todayJap)+" "+info.title+" जप किया।\nकुल जाप: "+en(data.totalJap)+"  ·  निरंतरता: "+data.streak+" दिन\nजय श्री राम 🚩"}).catch(()=>{});}} style={{alignSelf:"center",marginTop:4,marginBottom:12,paddingVertical:12,paddingHorizontal:28,borderRadius:999,backgroundColor:c.gold}}><Text style={{color:"#201B42",fontWeight:"800"}}>📤  अपनी साधना साझा करें</Text></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={L("अपनी साधना साझा करें","Share your sadhana")} onPress={()=>{void Share.share({message:L("🙏 राम राम! आज मैंने ","🙏 Ram Ram! Today I chanted ")+en(data.todayJap)+" "+info.title+L(" जप किया।\nकुल जाप: "," jap.\nTotal jap: ")+en(data.totalJap)+L("  ·  निरंतरता: ","  ·  Streak: ")+data.streak+L(" दिन\nजय श्री राम 🚩"," days\nJai Shri Ram 🚩")}).catch(()=>{});}} style={{alignSelf:"center",marginTop:4,marginBottom:12,paddingVertical:12,paddingHorizontal:28,borderRadius:999,backgroundColor:c.gold}}><Text style={{color:"#201B42",fontWeight:"800"}}>{L("📤  अपनी साधना साझा करें","📤  Share your sadhana")}</Text></Pressable>
       </>}
 
       {tab==="अधिक"&&<>
-        <SectionTitle children="आपकी निजी साधना" sub="नोट्स • स्मृतियाँ • प्राथमिकताएँ"/>
-        <Card><SectionTitle children="आज का मनन" sub="अपने विचार लिखें — अपने लिए"/>
-          <TextInput accessibilityLabel="आज का मनन, निजी नोट" multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
-            placeholder="आज मन में क्या चल रहा है? किस बात के लिए कृतज्ञ हैं?" placeholderTextColor={c.muted}
+        <SectionTitle children={L("आपकी निजी साधना","Your personal sadhana")} sub={L("नोट्स • स्मृतियाँ • प्राथमिकताएँ","Notes • memories • preferences")}/>
+        <Card><SectionTitle children={L("आज का मनन","Today's reflection")} sub={L("अपने विचार लिखें — अपने लिए","Write your thoughts — for yourself")}/>
+          <TextInput accessibilityLabel={L("आज का मनन, निजी नोट","Today's reflection, private note")} multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
+            placeholder={L("आज मन में क्या चल रहा है? किस बात के लिए कृतज्ञ हैं?","What is on your mind today? What are you grateful for?")} placeholderTextColor={c.muted}
             style={[s.noteInput,{color:c.ink,borderColor:c.line,backgroundColor:c.surface2}]}/>
-          <Text accessibilityLiveRegion="polite" style={[s.helperText,{color:c.muted}]}>आपके नोट अपने आप इसी फ़ोन में सेव होते हैं। यह निजी नोट आपके Google खाते के क्लाउड बैकअप में भी शामिल है।</Text>
+          <Text accessibilityLiveRegion="polite" style={[s.helperText,{color:c.muted}]}>{L("आपके नोट अपने आप इसी फ़ोन में सेव होते हैं। यह निजी नोट आपके Google खाते के क्लाउड बैकअप में भी शामिल है।","Your notes save automatically on this phone. This private note is also included in your Google account's cloud backup.")}</Text>
         </Card>
-        <Card><SectionTitle children="पिछले सात दिन" sub="आपकी साधना डायरी"/>
+        <Card><SectionTitle children={L("पिछले सात दिन","Last seven days")} sub={L("आपकी साधना डायरी","Your sadhana diary")}/>
           {days.slice().reverse().map(d=><View key={d.key} style={[s.dayRow,{borderBottomColor:c.line}]}>
-            <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{d.key===data.todayKey?"आज":d.key} · {en(d.malas)} माला</Text><Text style={[s.historySub,{color:c.muted}]}>{en(d.jap)} जाप</Text>{!!d.note&&<Text style={[s.notePreview,{color:c.muted}]} numberOfLines={2}>{d.note}</Text>}</View>
+            <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{d.key===data.todayKey?L("आज","Today"):d.key} · {en(d.malas)} {L("माला","malas")}</Text><Text style={[s.historySub,{color:c.muted}]}>{en(d.jap)} {L("जाप","jap")}</Text>{!!d.note&&<Text style={[s.notePreview,{color:c.muted}]} numberOfLines={2}>{d.note}</Text>}</View>
             <Text style={{color:c.gold,fontWeight:"800"}}>{d.jap>0?"✦":"—"}</Text>
           </View>)}
         </Card>
-        <Card><SectionTitle children="सेटिंग और अनुभव" sub="अपने अभ्यास को अपनी तरह रखें"/>
-<Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>जप</Text>
+        <Card><SectionTitle children={L("सेटिंग और अनुभव","Settings")} sub={L("अपने अभ्यास को अपनी तरह रखें","Keep your practice your way")}/>
+<Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>{L("जप","Jap")}</Text>
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"malaSize")}</Text>
           <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n,malasToday:Math.floor(d.todayJap/n)}))}/>)}</View>
-          <Pressable accessibilityRole="switch" accessibilityLabel="स्पर्श कंपन" accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>स्पर्श कंपन</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?"ON":"OFF"}</Text></View></Pressable>
-<Pressable accessibilityRole="switch" accessibilityLabel="जप करते समय स्क्रीन चालू रखें" accessibilityState={{checked:data.keepAwake}} onPress={()=>setData(d=>({...d,keepAwake:!d.keepAwake}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>जप करते समय स्क्रीन चालू रखें</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.keepAwake?"ON":"OFF"}</Text></Pressable>
-          <Pressable accessibilityRole="switch" accessibilityLabel="दैनिक जप स्मरण" accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>दैनिक जप स्मरण</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.reminderEnabled?"ON":"OFF"}</Text></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("स्पर्श कंपन","Vibration on tap")} accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("स्पर्श कंपन","Vibration on tap")}</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?L("चालू","ON"):L("बंद","OFF")}</Text></View></Pressable>
+<Pressable accessibilityRole="switch" accessibilityLabel={L("जप करते समय स्क्रीन चालू रखें","Keep screen on while chanting")} accessibilityState={{checked:data.keepAwake}} onPress={()=>setData(d=>({...d,keepAwake:!d.keepAwake}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("जप करते समय स्क्रीन चालू रखें","Keep screen on while chanting")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.keepAwake?L("चालू","ON"):L("बंद","OFF")}</Text></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("हर जाप पर मनके की ध्वनि","Bead click on every jap")} accessibilityState={{checked:data.beadSound}} onPress={()=>{const on=!data.beadSound;setData(d=>({...d,beadSound:on}));if(on)playTone("bead_click");}} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("हर जाप पर मनके की ध्वनि","Bead click on every jap")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.beadSound?L("चालू","ON"):L("बंद","OFF")}</Text></Pressable>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("माला पूर्ण होने पर ध्वनि","Sound when a mala completes")}</Text>
+          <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("दैनिक जप स्मरण","Daily jap reminder")} accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("दैनिक जप स्मरण","Daily jap reminder")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.reminderEnabled?L("चालू","ON"):L("बंद","OFF")}</Text></Pressable>
           {data.reminderEnabled&&<View style={[s.settingToggle,{borderColor:c.line}]}>
-            <Text style={{color:c.ink,fontWeight:"700"}}>स्मरण समय</Text>
+            <Text style={{color:c.ink,fontWeight:"700"}}>{L("स्मरण समय","Reminder time")}</Text>
             <View style={{flexDirection:"row",alignItems:"center"}}>
-              <Pressable accessibilityRole="button" accessibilityLabel="स्मरण समय 30 मिनट पहले करें" hitSlop={10} onPress={()=>setData(d=>({...d,...(()=>{const r=shiftReminderTime(d.reminderHour,d.reminderMinute,-30);return {reminderHour:r.hour,reminderMinute:r.minute};})()}))}><Text style={{color:c.gold,fontWeight:"800",fontSize:22,paddingHorizontal:12}}>−</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={L("स्मरण समय 30 मिनट पहले करें","Move reminder 30 minutes earlier")} hitSlop={10} onPress={()=>setData(d=>({...d,...(()=>{const r=shiftReminderTime(d.reminderHour,d.reminderMinute,-30);return {reminderHour:r.hour,reminderMinute:r.minute};})()}))}><Text style={{color:c.gold,fontWeight:"800",fontSize:22,paddingHorizontal:12}}>−</Text></Pressable>
               <Text style={{color:c.ink,fontWeight:"800",fontSize:16,minWidth:56,textAlign:"center"}}>{formatClock(data.reminderHour,data.reminderMinute)}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="स्मरण समय 30 मिनट बाद करें" hitSlop={10} onPress={()=>setData(d=>({...d,...(()=>{const r=shiftReminderTime(d.reminderHour,d.reminderMinute,30);return {reminderHour:r.hour,reminderMinute:r.minute};})()}))}><Text style={{color:c.gold,fontWeight:"800",fontSize:22,paddingHorizontal:12}}>+</Text></Pressable>
+              <Pressable accessibilityRole="button" accessibilityLabel={L("स्मरण समय 30 मिनट बाद करें","Move reminder 30 minutes later")} hitSlop={10} onPress={()=>setData(d=>({...d,...(()=>{const r=shiftReminderTime(d.reminderHour,d.reminderMinute,30);return {reminderHour:r.hour,reminderMinute:r.minute};})()}))}><Text style={{color:c.gold,fontWeight:"800",fontSize:22,paddingHorizontal:12}}>+</Text></Pressable>
             </View>
           </View>}
-<Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>दिखावट और सुविधा</Text>
+<Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>{L("दिखावट और सुविधा","Look & comfort")}</Text>
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"language")}</Text>
           <View style={s.chipsRow}><Chip label="हिन्दी" active={data.language==="hi"} onPress={()=>setData(d=>({...d,language:"hi"}))}/><Chip label="English" active={data.language==="en"} onPress={()=>setData(d=>({...d,language:"en"}))}/></View>
-          <Text style={[s.settingLabel,{color:c.ink}]}>रंग रूप</Text>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("रंग रूप","Theme")}</Text>
           <View style={s.chipsRow}>{(["system","light","dark"] as const).map(v=><Chip key={v} label={v==="system"?"Auto":v==="light"?"Light":"Dark"} active={data.theme===v} onPress={()=>setData(d=>({...d,theme:v}))}/>)}</View>
-          <Pressable accessibilityRole="switch" accessibilityLabel="High contrast" accessibilityState={{checked:data.highContrast}} onPress={()=>setData(d=>({...d,highContrast:!d.highContrast}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>High contrast</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.highContrast?"ON":"OFF"}</Text></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel="High contrast" accessibilityState={{checked:data.highContrast}} onPress={()=>setData(d=>({...d,highContrast:!d.highContrast}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>High contrast</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.highContrast?L("चालू","ON"):L("बंद","OFF")}</Text></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={t(data.language,"reduceMotion")} accessibilityState={{checked:data.reduceMotion}} onPress={()=>setData(d=>({...d,reduceMotion:!d.reduceMotion}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{t(data.language,"reduceMotion")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.reduceMotion?t(data.language,"on"):t(data.language,"off")}</Text></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={t(data.language,"distractionFree")} accessibilityState={{checked:data.distractionFree}} onPress={()=>{setData(d=>({...d,distractionFree:!d.distractionFree}));if(!data.distractionFree)setTab("साधना");}} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{t(data.language,"distractionFree")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.distractionFree?t(data.language,"on"):t(data.language,"off")}</Text></Pressable>
-<Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>ध्यान</Text>
-          <Text style={[s.settingLabel,{color:c.ink}]}>ध्यान का दैनिक लक्ष्य</Text>
-          <View style={s.settingRow}><Button label="− 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Text style={[s.settingValue,{color:c.ink}]}>{data.dhyanGoal} मिनट</Text><Button label="+ 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View>
-          <Pressable accessibilityRole="switch" accessibilityLabel="ध्यान पूर्ण होने पर ध्वनि" accessibilityState={{checked:data.meditationSound}} onPress={()=>setData(d=>({...d,meditationSound:!d.meditationSound}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>ध्यान पूर्ण होने पर ध्वनि</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.meditationSound?"ON":"OFF"}</Text></Pressable>
+<Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>{L("ध्यान","Meditate")}</Text>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("ध्यान का दैनिक लक्ष्य","Daily meditation goal")}</Text>
+          <View style={s.settingRow}><Button label="− 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:Math.max(5,d.dhyanGoal-5)}))}/><Text style={[s.settingValue,{color:c.ink}]}>{data.dhyanGoal} {L("मिनट","min")}</Text><Button label="+ 5" small quiet onPress={()=>setData(d=>({...d,dhyanGoal:d.dhyanGoal+5}))}/></View>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("ध्यान समाप्ति की ध्वनि","Meditation end sound")}</Text>
+          <TonePicker value={data.meditationTone} options={meditationToneOptions} onPick={t=>setData(d=>({...d,meditationTone:t}))}/>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("बंद करने तक ध्वनि बजती रहे","Keep ringing until I close it")} accessibilityState={{checked:data.alarmRepeat}} onPress={()=>setData(d=>({...d,alarmRepeat:!d.alarmRepeat}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("बंद करने तक ध्वनि बजती रहे","Keep ringing until I close it")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.alarmRepeat?L("चालू","ON"):L("बंद","OFF")}</Text></Pressable>
+          <Text style={[s.helperText,{color:c.muted,marginBottom:6}]}>{L("ऐप खुला हो तो ध्वनि बंद करने तक बजती है। फ़ोन लॉक हो तो सूचना के साथ एक बार बजती है और अलार्म वॉल्यूम का उपयोग करती है।","With the app open, the tone rings until you close it. With the phone locked, it plays once with the notification at alarm volume.")}</Text>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
-          <Text style={[s.settingLabel,{color:c.ink}]}>हनुमान जी का चित्र</Text>
-          {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:12,color:c.muted}}>अपना प्रिय चित्र चुनें</Text></View>}
-          <View style={s.row}><View style={{flex:1}}><Button label="गैलरी से चुनें" onPress={pickPhoto}/></View>{!!data.photo&&<Button label="हटाएँ" quiet small onPress={()=>setData(d=>({...d,photo:null}))}/>}</View>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("हनुमान जी का चित्र","Hanuman ji's picture")}</Text>
+          {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:12,color:c.muted}}>{L("अपना प्रिय चित्र चुनें","Choose your favourite picture")}</Text></View>}
+          <View style={s.row}><View style={{flex:1}}><Button label={L("गैलरी से चुनें","Choose from gallery")} onPress={pickPhoto}/></View>{!!data.photo&&<Button label={L("हटाएँ","Remove")} quiet small onPress={()=>setData(d=>({...d,photo:null}))}/>}</View>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
-          <Text style={[s.settingLabel,{color:c.ink}]}>आपका डेटा</Text>
-          <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>आपका jap डेटा इस फ़ोन पर सेव होता है और Google खाते में अपने आप sync होता है।</Text>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("आपका डेटा","Your data")}</Text>
+          <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>{L("आपका jap डेटा इस फ़ोन पर सेव होता है और Google खाते में अपने आप sync होता है।","Your jap data is saved on this phone and syncs to your Google account automatically.")}</Text>
           <View style={s.row}><View style={{flex:1}}><Button label="Backup export" onPress={exportData}/></View><View style={{flex:1}}><Button label="Backup import" quiet onPress={importData}/></View></View>
-          <Text style={[s.helperText,{color:c.muted,marginTop:8}]}>Health Connect से कोई डेटा साझा नहीं किया जाता।</Text>
+          <Text style={[s.helperText,{color:c.muted,marginTop:8}]}>{L("Health Connect से कोई डेटा साझा नहीं किया जाता।","No data is shared with Health Connect.")}</Text>
         </Card>
         <Card>
-          <SectionTitle children="आपका Google खाता" sub="निजी जाप • सुरक्षित Cloud Backup"/>
+          <SectionTitle children={L("आपका Google खाता","Your Google account")} sub={L("निजी जाप • सुरक्षित Cloud Backup","Private jap • secure cloud backup")}/>
           <View style={s.accountHeader}>
             <View style={[s.accountAvatar,{backgroundColor:c.soft}]}><Text style={{fontSize:20,color:c.gold}}>G</Text></View>
             <View style={{flex:1}}>
@@ -993,12 +1038,12 @@ function AppShell(){
             </View>
             <View style={{flex:1}}><Button label="Sign out" quiet onPress={handleGoogleSignOut}/></View>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="खाता और Cloud Data स्थायी रूप से हटाएँ" onPress={handleDeleteAccount} style={s.deleteAccountButton}>
-            <Text style={s.deleteAccountText}>खाता और Cloud Data स्थायी रूप से हटाएँ</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={L("खाता और Cloud Data स्थायी रूप से हटाएँ","Permanently delete account and cloud data")} onPress={handleDeleteAccount} style={s.deleteAccountButton}>
+            <Text style={s.deleteAccountText}>{L("खाता और Cloud Data स्थायी रूप से हटाएँ","Permanently delete account and cloud data")}</Text>
           </Pressable>
-          <Text style={[s.helperText,{color:c.muted}]}>आपके डेटा पर केवल आपका Firebase UID access कर सकता है। डिवाइस-विशिष्ट फोटो और डाउनलोडेड चित्र Cloud पर नहीं भेजे जाते।</Text>
+          <Text style={[s.helperText,{color:c.muted}]}>{L("आपके डेटा पर केवल आपका Firebase UID access कर सकता है। डिवाइस-विशिष्ट फोटो और डाउनलोडेड चित्र Cloud पर नहीं भेजे जाते।","Only your own Firebase account can access your data. Photos chosen on this device and downloaded pictures are not sent to the cloud.")}</Text>
         </Card>
-        <Text style={[s.footerNote,{color:c.muted}]}>शांति बाहर नहीं, भीतर मिलती है।  ·  जय श्री राम</Text>
+        <Text style={[s.footerNote,{color:c.muted}]}>{L("शांति बाहर नहीं, भीतर मिलती है।  ·  जय श्री राम","Peace is found within, not outside.  ·  Jai Shri Ram")}</Text>
       </>}
     </Animated.ScrollView>
     {!data.distractionFree&&<View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
@@ -1014,16 +1059,16 @@ function AppShell(){
       })}
     </View>}
     <Modal transparent visible={naamOpen} animationType="slide" onRequestClose={()=>setNaamOpen(false)}>
-      <Pressable accessibilityLabel="बंद करें" onPress={()=>setNaamOpen(false)} style={{flex:1,backgroundColor:"rgba(0,0,0,0.5)",justifyContent:"flex-end"}}>
+      <Pressable accessibilityLabel={L("बंद करें","Close")} onPress={()=>setNaamOpen(false)} style={{flex:1,backgroundColor:"rgba(0,0,0,0.5)",justifyContent:"flex-end"}}>
         <Pressable onPress={()=>{}} style={{backgroundColor:c.surface,borderTopLeftRadius:26,borderTopRightRadius:26,padding:18,paddingBottom:28,maxHeight:"85%"}}>
-          <Text accessibilityRole="header" style={{color:c.ink,fontSize:19,fontWeight:"800",fontFamily:"Tiro",marginBottom:2}}>कौन सा नाम जपना है?</Text>
-          <Text style={{color:c.muted,fontSize:12,marginBottom:12}}>आपका कुल जाप, लक्ष्य और क्रम सब नामों के साथ गिना जाता है।</Text>
+          <Text accessibilityRole="header" style={{color:c.ink,fontSize:19,fontWeight:"800",marginBottom:2}}>{L("कौन सा नाम जपना है?","Which name would you like to chant?")}</Text>
+          <Text style={{color:c.muted,fontSize:12,marginBottom:12}}>{L("आपका कुल जाप, लक्ष्य और क्रम सब नामों के साथ गिना जाता है।","Your total jap, goal and streak count all names together.")}</Text>
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {NAAMS.map(n=>{
               const selected=data.naam===n.id;
-              const shown=n.id==="custom"?naamInfo("custom",customDraft||data.customNaam):n;
+              const shown=n.id==="custom"?naamInfo("custom",customDraft||data.customNaam,data.language):naamInfo(n.id,"",data.language);
               return <View key={n.id}>
-                <Pressable accessibilityRole="radio" accessibilityState={{selected}} accessibilityLabel={n.id==="custom"?"अपना नाम":n.english} onPress={()=>{
+                <Pressable accessibilityRole="radio" accessibilityState={{selected}} accessibilityLabel={n.id==="custom"?L("अपना नाम","Your own name"):n.english} onPress={()=>{
                   if(n.id==="custom"){
                     const text=cleanCustomNaam(customDraft||data.customNaam);
                     if(!text)return;
@@ -1031,14 +1076,14 @@ function AppShell(){
                   }else setData(d=>({...d,naam:n.id}));
                   setNaamOpen(false);
                 }} style={{flexDirection:"row",alignItems:"center",paddingVertical:12,paddingHorizontal:12,borderRadius:16,marginBottom:6,borderWidth:1,borderColor:selected?c.gold:c.line,backgroundColor:selected?c.soft:"transparent"}}>
-                  <View style={{width:46,height:46,borderRadius:14,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",marginRight:12}}><Text numberOfLines={1} adjustsFontSizeToFit style={{color:GOLD,fontFamily:"Tiro",fontSize:shown.mark.length>3?12:16,paddingHorizontal:2}}>{shown.mark}</Text></View>
+                  <View style={{width:46,height:46,borderRadius:14,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",marginRight:12}}><Text numberOfLines={1} adjustsFontSizeToFit style={{color:GOLD,fontSize:shown.mark.length>3?12:16,paddingHorizontal:2}}>{shown.mark}</Text></View>
                   <View style={{flex:1}}>
-                    <Text style={{color:c.ink,fontWeight:"800",fontSize:15}}>{n.id==="custom"?"अपना नाम / मंत्र":n.title}</Text>
-                    <Text style={{color:c.muted,fontSize:12}}>{n.id==="custom"?"जो भी नाम आप जपना चाहें":n.tag+"  ·  "+n.english}</Text>
+                    <Text style={{color:c.ink,fontWeight:"800",fontSize:15}}>{n.id==="custom"?L("अपना नाम / मंत्र","Your own name / mantra"):shown.title}</Text>
+                    <Text style={{color:c.muted,fontSize:12}}>{n.id==="custom"?L("जो भी नाम आप जपना चाहें","Any name you wish to chant"):data.language==="en"?shown.tag:n.tag+"  ·  "+n.english}</Text>
                   </View>
                   {selected&&<Text style={{color:c.gold,fontSize:18,fontWeight:"900"}}>✓</Text>}
                 </Pressable>
-                {n.id==="custom"&&<TextInput value={customDraft} onChangeText={setCustomDraft} maxLength={CUSTOM_MAX} placeholder="जैसे: साईं राम, वाहे गुरु…" placeholderTextColor={c.muted} accessibilityLabel="अपना नाम लिखें" style={{borderWidth:1,borderColor:c.line,borderRadius:14,paddingHorizontal:14,paddingVertical:10,color:c.ink,marginBottom:10,fontFamily:"Tiro",fontSize:16}}/>}
+                {n.id==="custom"&&<TextInput value={customDraft} onChangeText={setCustomDraft} maxLength={CUSTOM_MAX} placeholder={L("जैसे: साईं राम, वाहे गुरु…","e.g. Sai Ram, Waheguru…")} placeholderTextColor={c.muted} accessibilityLabel={L("अपना नाम लिखें","Type your own name")} style={{borderWidth:1,borderColor:c.line,borderRadius:14,paddingHorizontal:14,paddingVertical:10,color:c.ink,marginBottom:10,fontSize:16}}/>}
               </View>;
             })}
           </ScrollView>
@@ -1048,7 +1093,7 @@ function AppShell(){
     <Modal visible={!data.onboardingComplete} animationType="fade" onRequestClose={()=>{}}>
       <SafeAreaView style={{flex:1,backgroundColor:night.bg,justifyContent:"center",padding:24}}>
         <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={{borderRadius:28,padding:24}}>
-          <Text style={{fontSize:30,color:GOLD,textAlign:"center",fontFamily:"Tiro"}}>श्री राम</Text>
+          <Text style={{fontSize:30,color:GOLD,textAlign:"center"}}>{L("श्री राम","Shri Ram")}</Text>
           <Text accessibilityRole="header" style={[s.authTitle,{textAlign:"center",marginTop:12}]}>{t(data.language,"onboardingTitle")}</Text>
           <Text style={[s.authCopy,{marginBottom:18}]}>{t(data.language,"onboardingBody")}</Text>
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"language")}</Text>
@@ -1068,11 +1113,11 @@ function AppShell(){
     <Modal transparent visible={meditationCompleted} animationType="fade" onRequestClose={()=>setMeditationCompleted(false)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
-          <Text style={s.completionEyebrow}>ध्यान पूर्ण हुआ</Text>
-          <Text style={s.completionTitle}>शांति और स्मरण 🙏</Text>
-          <Text style={s.completionMantra}>हरे राम हरे राम{ "\n" }राम राम हरे हरे।{ "\n\n" }हरे कृष्ण हरे कृष्ण{ "\n" }कृष्ण कृष्ण हरे हरे॥</Text>
-          <Text style={s.completionNote}>कुछ क्षण इस नाम-स्मरण के साथ शांत रहें।</Text>
-          <Pressable onPress={()=>setMeditationCompleted(false)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>जय श्री राम</Text></Pressable>
+          <Text style={s.completionEyebrow}>{L("ध्यान पूर्ण हुआ","Meditation complete")}</Text>
+          <Text style={s.completionTitle}>{L("शांति और स्मरण 🙏","Peace and remembrance 🙏")}</Text>
+          <Text style={s.completionMantra}>{L("हरे राम हरे राम\nराम राम हरे हरे।\n\nहरे कृष्ण हरे कृष्ण\nकृष्ण कृष्ण हरे हरे॥","Hare Rama Hare Rama\nRama Rama Hare Hare\n\nHare Krishna Hare Krishna\nKrishna Krishna Hare Hare")}</Text>
+          <Text style={s.completionNote}>{L("कुछ क्षण इस नाम-स्मरण के साथ शांत रहें।","Stay quiet for a few moments with this remembrance of the Name.")}</Text>
+          <Pressable onPress={()=>setMeditationCompleted(false)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>{L("जय श्री राम","Jai Shri Ram")}</Text></Pressable>
         </LinearGradient>
       </View>
     </Modal>
@@ -1080,13 +1125,13 @@ function AppShell(){
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
           <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay={!data.reduceMotion} loop={false} style={s.celebrationLottie}/>
-          <Text style={s.celebrationOm}>श्री राम</Text>
-          <Text style={s.celebrationEyebrow}>नाम-स्मरण का सुंदर पड़ाव</Text>
-          <Text style={s.celebrationTitle}>जय श्री राम 🙏</Text>
+          <Text style={s.celebrationOm}>{L("श्री राम","Shri Ram")}</Text>
+          <Text style={s.celebrationEyebrow}>{L("नाम-स्मरण का सुंदर पड़ाव","A beautiful milestone of remembrance")}</Text>
+          <Text style={s.celebrationTitle}>{L("जय श्री राम 🙏","Jai Shri Ram 🙏")}</Text>
           <Text style={s.celebrationNumber}>{celebration===null?"":en(celebration)}</Text>
-          <Text style={s.celebrationBody}>कुल जाप पूरे हुए</Text>
-          <Text style={s.celebrationMessage}>एक-एक नाम से मन को प्रभु-स्मरण की ओर लौटाते रहें। आपकी साधना मंगलमय हो।</Text>
-          <Pressable onPress={()=>setCelebration(null)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>राम नाम जारी रखें</Text></Pressable>
+          <Text style={s.celebrationBody}>{L("कुल जाप पूरे हुए","total jap completed")}</Text>
+          <Text style={s.celebrationMessage}>{L("एक-एक नाम से मन को प्रभु-स्मरण की ओर लौटाते रहें। आपकी साधना मंगलमय हो।","Keep returning the mind to God, one name at a time. May your sadhana be blessed.")}</Text>
+          <Pressable onPress={()=>setCelebration(null)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>{L("राम नाम जारी रखें","Continue chanting")}</Text></Pressable>
         </LinearGradient>
       </View>
     </Modal>
@@ -1097,24 +1142,24 @@ const s=StyleSheet.create({
   topbar:{flexDirection:"row",alignItems:"center",gap:11,marginBottom:16},
   brandMark:{width:42,height:42,borderRadius:15,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#B98C52",overflow:"hidden"},
   brandLottie:{position:"absolute",width:66,height:66,opacity:0.85},
-  brandRam:{fontSize:16,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
-  authBrandRam:{fontSize:27,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
-  brandTitle:{fontSize:17,fontWeight:"800",fontFamily:"Tiro"},
+  brandRam:{fontSize:16,color:GOLD,fontWeight:"900"},
+  authBrandRam:{fontSize:27,color:GOLD,fontWeight:"900"},
+  brandTitle:{fontSize:17,fontWeight:"800"},
   brandSubtitle:{fontSize:8,letterSpacing:1.1,marginTop:2,fontWeight:"700"},
   streakPill:{paddingHorizontal:12,paddingVertical:8,borderRadius:16,borderWidth:1,flexDirection:"row",alignItems:"center",gap:6},
   welcomeRow:{flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",marginBottom:13},
-  greeting:{fontSize:13},dateLine:{fontSize:15,fontWeight:"800",fontFamily:"Tiro",marginTop:3},
+  greeting:{fontSize:13},dateLine:{fontSize:15,fontWeight:"800",marginTop:3},
   mantraTag:{fontSize:11,fontWeight:"700",letterSpacing:.4,paddingBottom:2},
   hero:{borderRadius:28,padding:19,overflow:"hidden",marginBottom:18,borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
   heroGlowOne:{position:"absolute",width:230,height:230,borderRadius:120,backgroundColor:"rgba(230,173,99,0.12)",top:85,left:-90},
   heroGlowTwo:{position:"absolute",width:180,height:180,borderRadius:100,backgroundColor:"rgba(143,130,220,0.12)",right:-70,bottom:10},
   heroTop:{flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"},
   heroEyebrow:{color:"#E8C88E",fontSize:9,fontWeight:"800",letterSpacing:2},
-  heroHeading:{color:"#FFF8ED",fontSize:21,fontWeight:"800",fontFamily:"Tiro",marginTop:5},
+  heroHeading:{color:"#FFF8ED",fontSize:21,fontWeight:"800",marginTop:5},
   liveBadge:{flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:9,paddingVertical:6,borderRadius:12,backgroundColor:"rgba(255,255,255,0.1)",borderWidth:1,borderColor:"rgba(255,255,255,0.14)"},
   liveDot:{width:6,height:6,borderRadius:5,backgroundColor:"#A6D9A7"},
   liveText:{color:"#E8E8F0",fontSize:8,fontWeight:"800",letterSpacing:1},
-  heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8,fontFamily:"Tiro"},
+  heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8},
   malaWrap:{width:250,height:250,alignSelf:"center",marginTop:8,marginBottom:7,alignItems:"center",justifyContent:"center"},
   malaBeadOrbit:{position:"absolute",width:250,height:250},
   malaBead:{position:"absolute",borderRadius:8,borderWidth:1,alignItems:"center",justifyContent:"center",shadowColor:"#3E2415",shadowOpacity:0.48,shadowRadius:3,elevation:3},
@@ -1128,7 +1173,7 @@ const s=StyleSheet.create({
   malaGuruFeatherBarbRight:{position:"absolute",right:1,top:12,width:4,height:1.3,backgroundColor:"#FFB0A0",transform:[{rotate:"-28deg"}]},
   malaTap:{width:168,height:168,borderRadius:100,backgroundColor:"rgba(13,20,48,0.72)",borderWidth:1,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center",shadowColor:"#000",shadowOpacity:.35,shadowRadius:22,elevation:8},
   malaTapHint:{fontSize:8,color:"rgba(255,248,237,0.62)",letterSpacing:1.7,fontWeight:"800"},
-  malaRam:{fontSize:51,fontFamily:"Tiro",color:"#F8CE86",lineHeight:66},
+  malaRam:{fontSize:51,color:"#F8CE86",lineHeight:66},
   malaNumber:{fontSize:20,color:"#FFF7E9",fontWeight:"800",marginTop:1},
   malaDenom:{fontSize:11,color:"rgba(255,248,237,0.58)",fontWeight:"500"},
   heroBottom:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",borderTopWidth:1,borderBottomWidth:1,borderColor:"rgba(255,255,255,0.13)",paddingVertical:12,marginTop:4},
@@ -1140,7 +1185,7 @@ const s=StyleSheet.create({
   undoLink:{alignItems:"center",paddingTop:12},
   undoText:{color:"rgba(255,248,237,0.65)",fontSize:11},
   sectionRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:10,marginTop:2},
-  sectionTitle:{fontSize:18,fontWeight:"800",fontFamily:"Tiro"},
+  sectionTitle:{fontSize:18,fontWeight:"800"},
   sectionSub:{fontSize:11,marginTop:3},
   percentLabel:{fontSize:18,fontWeight:"900"},
   card:{borderRadius:22,padding:16,marginBottom:12,borderWidth:1,elevation:2,shadowColor:"#15203A",shadowOpacity:.05,shadowRadius:10,shadowOffset:{width:0,height:4}},
@@ -1160,13 +1205,13 @@ const s=StyleSheet.create({
   buttonText:{fontWeight:"800",fontSize:14},
   dohaCard:{borderRadius:23,padding:19,borderWidth:1,marginBottom:10},
   dohaQuote:{fontSize:40,lineHeight:40,fontWeight:"900"},
-  dohaText:{fontSize:19,lineHeight:35,fontFamily:"Tiro",marginVertical:6},
-  dohaSource:{fontSize:11,marginTop:10,fontFamily:"Tiro"},
+  dohaText:{fontFamily:"Tiro",fontSize:19,lineHeight:35,marginVertical:6},
+  dohaSource:{fontSize:11,marginTop:10},
   dohaFooter:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8},
   nextDoha:{paddingHorizontal:13,paddingVertical:9,borderRadius:12,backgroundColor:"rgba(207,153,81,0.18)"},
   meditationBanner:{borderRadius:21,padding:15,flexDirection:"row",alignItems:"center",gap:12},
   bannerIcon:{width:43,height:43,borderRadius:14,backgroundColor:"rgba(255,255,255,0.14)",alignItems:"center",justifyContent:"center"},
-  bannerTitle:{fontSize:15,color:"#FFF8ED",fontFamily:"Tiro",fontWeight:"800"},
+  bannerTitle:{fontSize:15,color:"#FFF8ED",fontWeight:"800"},
   bannerSub:{fontSize:10,color:"rgba(255,248,237,0.75)",marginTop:4},
   bannerArrow:{color:"#FFF4E4",fontSize:23},
   targetHero:{padding:22,borderRadius:27,marginBottom:16,overflow:"hidden"},
@@ -1174,7 +1219,7 @@ const s=StyleSheet.create({
   targetNumber:{fontSize:48,fontWeight:"900",color:"#FFF8ED",marginTop:12},
   progressTrackDark:{height:10,borderRadius:9,backgroundColor:"rgba(255,255,255,0.16)",overflow:"hidden",marginTop:8},
   targetSub:{color:"rgba(255,248,237,0.83)",fontSize:13,marginTop:12,fontWeight:"700"},
-  targetQuote:{color:"rgba(255,248,237,0.6)",fontSize:12,marginTop:12,fontFamily:"Tiro"},
+  targetQuote:{color:"rgba(255,248,237,0.6)",fontSize:12,marginTop:12},
   metricGrid:{flexDirection:"row",flexWrap:"wrap",gap:9,marginBottom:8},
   metricLabel:{fontSize:11,fontWeight:"600"},
   metricValue:{fontSize:22,fontWeight:"900",marginTop:8},
@@ -1182,7 +1227,7 @@ const s=StyleSheet.create({
   projectionNumber:{fontSize:29,fontWeight:"900"},
   notice:{borderRadius:15,padding:13,flexDirection:"row",alignItems:"center",gap:10,marginTop:14},
   meditationHero:{borderRadius:28,padding:20,alignItems:"center",marginBottom:15},
-  meditationHeading:{fontSize:27,fontFamily:"Tiro",fontWeight:"800",color:"#FFF8ED",marginTop:12},
+  meditationHeading:{fontSize:27,fontWeight:"800",color:"#FFF8ED",marginTop:12},
   meditationSub:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:4},
   timerRingOuter:{width:222,height:222,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.22)",alignItems:"center",justifyContent:"center",marginVertical:18,overflow:"visible"},
   breathingLottie:{position:"absolute",width:292,height:292,opacity:0.88},
@@ -1190,7 +1235,7 @@ const s=StyleSheet.create({
   timerRingInner:{width:170,height:170,borderRadius:90,backgroundColor:"rgba(10,16,40,0.35)",alignItems:"center",justifyContent:"center"},
   timerText:{fontSize:43,fontWeight:"300",color:"#FFF8ED",fontVariant:["tabular-nums"]},
   timerCaption:{fontSize:9,color:"#E9CD98",letterSpacing:2,marginTop:2,fontWeight:"800"},
-  durationTitle:{fontSize:13,color:"#FFF8ED",fontFamily:"Tiro",fontWeight:"800",marginBottom:11},
+  durationTitle:{fontSize:13,color:"#FFF8ED",fontWeight:"800",marginBottom:11},
   durationGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8},
   durationButton:{width:"22%",paddingVertical:10,borderRadius:13,alignItems:"center",backgroundColor:"rgba(255,255,255,0.1)",borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
   durationSelected:{backgroundColor:"#F4CB80",borderColor:"#F4CB80"},
@@ -1221,7 +1266,7 @@ const s=StyleSheet.create({
   barFill:{width:"100%",borderRadius:9},
   barDay:{fontSize:9,marginTop:6},
   bestValue:{fontSize:35,fontWeight:"900"},
-  noteInput:{minHeight:110,borderWidth:1,borderRadius:16,padding:13,textAlignVertical:"top",fontSize:15,fontFamily:"Tiro",lineHeight:25},
+  noteInput:{minHeight:110,borderWidth:1,borderRadius:16,padding:13,textAlignVertical:"top",fontSize:15,lineHeight:25},
   dayRow:{paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,flexDirection:"row",alignItems:"center"},
   notePreview:{fontSize:11,marginTop:5,lineHeight:17},
   settingLabel:{fontSize:13,fontWeight:"800",marginTop:12,marginBottom:8},
@@ -1237,46 +1282,46 @@ const s=StyleSheet.create({
   voiceCardTop:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:8},
   voiceType:{fontSize:10,fontWeight:"900",letterSpacing:.3},
   voiceIndex:{fontSize:10},
-  voiceVerse:{fontSize:18,lineHeight:34,fontFamily:"Tiro",marginTop:4},
-  voiceMeaning:{fontSize:12,lineHeight:20,marginTop:10,fontFamily:"Tiro"},
+  voiceVerse:{fontFamily:"Tiro",fontSize:18,lineHeight:34,marginTop:4},
+  voiceMeaning:{fontSize:12,lineHeight:20,marginTop:10},
   premanandPhotoCard:{width:205,borderRadius:18,borderWidth:1,padding:10},
   premanandPhoto:{width:"100%",height:190,borderRadius:13,resizeMode:"cover",backgroundColor:"#2C294E"},
   completionEyebrow:{fontSize:11,color:"#F5DCA8",letterSpacing:1.6,fontWeight:"800",marginTop:12},
-  completionTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",fontFamily:"Tiro",marginTop:12},
-  completionMantra:{fontSize:22,lineHeight:43,color:"#F8D89D",fontFamily:"Tiro",textAlign:"center",marginTop:24},
+  completionTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",marginTop:12},
+  completionMantra:{fontFamily:"Tiro",fontSize:22,lineHeight:43,color:"#F8D89D",textAlign:"center",marginTop:24},
   completionNote:{fontSize:12,lineHeight:21,color:"rgba(255,248,237,0.75)",textAlign:"center",marginTop:18},
   celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
   celebrationCard:{width:"100%",maxWidth:360,borderRadius:28,padding:24,alignItems:"center",borderWidth:1,borderColor:"#EAC47C"},
   celebrationLottie:{width:210,height:150,marginTop:-8,marginBottom:-10},
-  celebrationOm:{fontSize:25,color:GOLD,fontFamily:"Tiro",fontWeight:"900"},
+  celebrationOm:{fontSize:25,color:GOLD,fontWeight:"900"},
   celebrationEyebrow:{fontSize:10,color:"#F5DCA8",letterSpacing:1.1,marginTop:8},
-  celebrationTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",fontFamily:"Tiro",marginTop:12},
+  celebrationTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",marginTop:12},
   celebrationNumber:{fontSize:42,color:GOLD,fontWeight:"900",marginTop:8},
-  celebrationBody:{fontSize:14,color:"#FFF8ED",fontFamily:"Tiro"},
-  celebrationMessage:{fontSize:13,lineHeight:23,textAlign:"center",color:"rgba(255,248,237,0.78)",marginTop:14,fontFamily:"Tiro"},
+  celebrationBody:{fontSize:14,color:"#FFF8ED"},
+  celebrationMessage:{fontSize:13,lineHeight:23,textAlign:"center",color:"rgba(255,248,237,0.78)",marginTop:14},
   celebrationButton:{marginTop:20,backgroundColor:"#F4CB80",borderRadius:15,paddingVertical:14,paddingHorizontal:22,width:"100%",alignItems:"center"},
   celebrationButtonText:{color:"#251D42",fontWeight:"900",fontSize:14},
   authGate:{flex:1,alignItems:"center",justifyContent:"center",padding:26},
   authBrandMark:{width:78,height:78,borderRadius:26,borderWidth:1.5,borderColor:"#D9AD61",backgroundColor:"rgba(255,255,255,0.06)",alignItems:"center",justifyContent:"center",marginBottom:16},
-  authTitle:{fontFamily:"Tiro",fontSize:28,color:"#FFF7E9",fontWeight:"800"},
+  authTitle:{fontSize:28,color:"#FFF7E9",fontWeight:"800"},
   authSubtitle:{fontSize:9,color:"#E7C68E",letterSpacing:2.4,marginTop:5,marginBottom:28},
   authCard:{width:"100%",maxWidth:400,borderRadius:24,padding:20,backgroundColor:"rgba(255,255,255,0.09)",borderWidth:1,borderColor:"rgba(246,200,121,0.28)"},
-  authWelcome:{fontFamily:"Tiro",fontSize:21,color:"#FFF7E9",fontWeight:"800",textAlign:"center"},
-  authCopy:{fontFamily:"Tiro",fontSize:13,lineHeight:23,color:"rgba(255,248,237,0.77)",textAlign:"center",marginTop:10},
+  authWelcome:{fontSize:21,color:"#FFF7E9",fontWeight:"800",textAlign:"center"},
+  authCopy:{fontSize:13,lineHeight:23,color:"rgba(255,248,237,0.77)",textAlign:"center",marginTop:10},
   googleSignInButton:{minHeight:54,marginTop:22,backgroundColor:"#FFF",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:12,paddingHorizontal:16},
   googleG:{width:28,height:28,borderRadius:14,backgroundColor:"#F4F6FA",alignItems:"center",justifyContent:"center"},
   googleSignInText:{fontSize:15,fontWeight:"800",color:"#252A34"},
   authSetupNotice:{marginTop:20,padding:14,borderRadius:14,backgroundColor:"rgba(244,203,128,0.12)",borderWidth:1,borderColor:"rgba(244,203,128,0.3)"},
-  authSetupTitle:{fontFamily:"Tiro",fontSize:15,fontWeight:"800",color:"#F4CB80",textAlign:"center"},
+  authSetupTitle:{fontSize:15,fontWeight:"800",color:"#F4CB80",textAlign:"center"},
   authError:{color:"#FFC1B8",fontSize:12,lineHeight:19,textAlign:"center",marginTop:14},
   authFootnote:{color:"rgba(255,248,237,0.6)",fontSize:10,lineHeight:17,textAlign:"center",marginTop:18},
-  authFooter:{fontFamily:"Tiro",fontSize:13,color:"#E8C88E",marginTop:22},
+  authFooter:{fontSize:13,color:"#E8C88E",marginTop:22},
   accountHeader:{flexDirection:"row",alignItems:"center",gap:10},
   accountAvatar:{width:42,height:42,borderRadius:15,alignItems:"center",justifyContent:"center"},
   syncBadge:{paddingHorizontal:9,paddingVertical:6,borderRadius:10},
   deleteAccountButton:{paddingVertical:12,alignItems:"center",borderTopWidth:1,borderTopColor:"#E9DCD5",marginTop:10},
   deleteAccountText:{fontSize:12,fontWeight:"800",color:"#B44242"},
-  footerNote:{textAlign:"center",fontSize:12,marginVertical:10,fontFamily:"Tiro"},
+  footerNote:{textAlign:"center",fontSize:12,marginVertical:10},
   bottomNav:{flexDirection:"row",borderTopWidth:1,paddingHorizontal:7,paddingTop:7,paddingBottom:5},
   heroPill:{paddingVertical:10,paddingHorizontal:16,borderRadius:999,borderWidth:1,borderColor:"rgba(255,248,237,0.35)",backgroundColor:"rgba(255,248,237,0.08)"},
   navItem:{flex:1,alignItems:"center",justifyContent:"center",gap:3,minWidth:0},

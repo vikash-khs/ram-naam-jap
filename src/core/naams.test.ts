@@ -24,3 +24,19 @@ describe("naams", () => {
     expect(bumpNaam({}, "shiv", 1)).toEqual({shiv: 1});
   });
 });
+
+describe("naams in English", () => {
+  it("switches every built-in name to English", () => {
+    for (const n of NAAMS.filter(n => n.id !== "custom")) {
+      const info = naamInfo(n.id, "", "en");
+      expect(info.title).not.toMatch(/[\u0900-\u097F]/);
+      expect(info.center).not.toMatch(/[\u0900-\u097F]/);
+      expect(info.tag).not.toMatch(/[\u0900-\u097F]/);
+    }
+    expect(naamInfo("shiv", "", "en").title).toBe("Sambh Sadashiv");
+  });
+  it("keeps a custom name as typed", () => {
+    expect(naamInfo("custom", "साईं", "en").center).toBe("साईं");
+    expect(naamInfo("custom", "Sai Ram", "en").title).toBe("Sai Ram Naam");
+  });
+});
