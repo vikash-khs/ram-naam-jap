@@ -78,3 +78,9 @@ The Progress tab also shows current and longest streak, average jap per active d
 ## Choose which Naam to chant
 
 Tap the name at the top-left of the home screen to open the picker: Ram, Sita-Ram, Radha, Krishna, Radhe Krishna, Hare Krishna Maha Mantra, Sambh Sadashiv, Hanuman, Ganesh, Durga, Narayan, or **your own name/mantra** (up to 16 characters). The mala centre, home tag, Always-On screen, reminders and share text all follow your choice. Daily totals, goal and streak count every name together; the Progress tab shows a per-name breakdown. Jap recorded before this feature is counted as Ram Naam.
+
+## Simpler, cleaner screens
+
+- Home is decluttered: one big tap circle, a single row for **Undo** and the screen-off mode, and a goal card with quick goal chips (1, 3, 5, 11, 21, 51, 108 malas) and a live "N malas left" message. (The goal can now be as low as 1 mala; the old home stepper forced it back above 100.)
+- Navigation is down to five tabs: Sadhana, Dhyan, Vani, Progress, More. The one-crore Sankalp now lives inside Progress behind a **सफ़र / एक करोड़ संकल्प** switch.
+- Settings are grouped into **जप**, **दिखावट और सुविधा** and **ध्यान**, with a new **keep screen on while chanting** option.

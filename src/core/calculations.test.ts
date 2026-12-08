@@ -57,3 +57,20 @@ describe("streak helpers", () => {
     expect(averageActive([{jap: 0}])).toBe(0);
   });
 });
+
+import {clampGoal, malasRemaining, GOAL_PRESETS} from "./calculations";
+describe("goal helpers", () => {
+  it("clamps goals to 1..1000 so beginners can choose small goals", () => {
+    expect(clampGoal(0)).toBe(1);
+    expect(clampGoal(-5)).toBe(1);
+    expect(clampGoal(5000)).toBe(1000);
+    expect(clampGoal(10.4)).toBe(10);
+    expect(GOAL_PRESETS[0]).toBe(1);
+  });
+  it("computes remaining malas", () => {
+    expect(malasRemaining(0, 5, 108)).toBe(5);
+    expect(malasRemaining(110, 5, 108)).toBe(4);
+    expect(malasRemaining(540, 5, 108)).toBe(0);
+    expect(malasRemaining(1000, 5, 108)).toBe(0);
+  });
+});

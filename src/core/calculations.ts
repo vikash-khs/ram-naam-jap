@@ -70,3 +70,11 @@ export function averageActive(cells:{jap:number}[]){
   const active=cells.filter(c=>c.jap>0);
   return active.length?Math.round(active.reduce((t,c)=>t+c.jap,0)/active.length):0;
 }
+
+export const GOAL_PRESETS=[1,3,5,11,21,51,108] as const;
+export const clampGoal=(n:number)=>Math.min(1000,Math.max(1,Math.round(n)));
+/** Malas left to reach today's goal (0 when reached). */
+export function malasRemaining(todayJap:number,goalMalas:number,malaSize:number){
+  const left=Math.max(0,goalMalas*malaSize-todayJap);
+  return Math.ceil(left/Math.max(1,malaSize));
+}
