@@ -102,3 +102,16 @@ Settings → Jap: an optional wooden **bead click** on every jap, and an optiona
 ## Font
 
 The UI uses **Google Sans**, the typeface Google Fit and other Google apps use. It covers both English and Hindi (Devanagari). Ramcharitmanas verses keep the Tiro Devanagari serif.
+
+## Log malas from a physical mala
+
+Tap **＋ Add malas** on the home card (or long-press the big circle) to add 1, 3, 5 or 11 malas at once, or type any number of jap. Streak, goal, per-name totals and milestones update exactly as if you had tapped. A notice with **Undo** appears for a few seconds in case of a mistake.
+
+## Goal celebration
+
+When today's count reaches your daily goal, a short notice and a success vibration mark the moment.
+
+## Removed
+
+- The "Hanuman ji picture" setting (the chosen picture was never shown anywhere), along with the gallery permission it needed.
+- The meditation banner on Home (the Meditate tab already does this), a duplicate tagline in the home card, and the Health Connect note.

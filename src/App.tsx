@@ -11,7 +11,6 @@ import {TONES, toneLabel, isToneId, type MeditationTone, type MalaTone} from "./
 import LottieView from "lottie-react-native";
 import {SafeAreaProvider, SafeAreaView} from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
-import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
@@ -27,6 +26,7 @@ import {googleAuthErrorMessage} from "./core/googleAuthMessages";
 import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
 import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
+import {addJap, reachesGoal} from "./core/japCount";
 import {NAAMS, naamInfo, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
@@ -68,6 +68,15 @@ function AppShell(){
   const [aod,setAod]=useState(false);
   const [progressView,setProgressView]=useState<"journey"|"sankalp">("journey");
   const [naamOpen,setNaamOpen]=useState(false);
+  const [addOpen,setAddOpen]=useState(false);
+  const [addDraft,setAddDraft]=useState("");
+  const [toast,setToast]=useState<{text:string;undo?:()=>void}|null>(null);
+  const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const showToast=(text:string,undo?:()=>void)=>{
+    if(toastTimer.current)clearTimeout(toastTimer.current);
+    setToast({text,undo});
+    toastTimer.current=setTimeout(()=>setToast(null),undo?5000:3200);
+  };
   const [customDraft,setCustomDraft]=useState("");
   const [session,setSession]=useState<Running|null>(null);
   const [now,setNow]=useState(Date.now());
@@ -133,6 +142,16 @@ function AppShell(){
     if(on)void activateKeepAwakeAsync("jap-screen").catch(()=>{});
     return()=>{void deactivateKeepAwake("jap-screen");};
   },[data.keepAwake,tab,aod,ready]);
+  const prevTodayJap=useRef<number|null>(null);
+  useEffect(()=>{
+    const before=prevTodayJap.current;
+    prevTodayJap.current=data.todayJap;
+    if(before===null||!ready)return;
+    if(reachesGoal(before,data.todayJap,data.dailyGoal*(data.malaSize||MALA))){
+      if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
+      showToast(L("🎉 आज का लक्ष्य पूर्ण हुआ — जय श्री राम 🙏","🎉 Today's goal complete — Jai Shri Ram 🙏"));
+    }
+  },[data.todayJap]);
   useEffect(()=>{setForegroundBellSound(data.meditationTone==="default");},[data.meditationTone]);
   useEffect(()=>{
     // App is open when meditation ends: ring the chosen tone in-app (looping until closed when "keep ringing" is on).
@@ -377,36 +396,24 @@ function AppShell(){
     }
   },[remainingMs,session]);
 
+  const yesterdayKey=()=>{const p=new Date();p.setDate(p.getDate()-1);return dayKey(p);};
+  const milestoneNote=(total:number)=>"🙏 "+en(total)+L(" कुल जाप पूर्ण — "," total jap completed — ")+dayKey(new Date());
+  /** Log many jap at once (e.g. malas chanted on a physical mala), with a short Undo. */
+  const addBulk=(count:number)=>{
+    if(count<=0)return;
+    const snapshot=data;
+    const crossed=milestoneCrossings(data.totalJap,data.totalJap+count);
+    setData(d=>addJap(d,count,yesterdayKey(),milestoneNote));
+    setAddOpen(false);
+    if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
+    if(data.malaTone!=="off"&&data.beadIndex+count>=malaSize)playTone(data.malaTone);
+    showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(snapshot));
+    if(crossed.length)setCelebration(crossed[crossed.length-1]);
+  };
   const tap=()=>{
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
     const malaCompletes=data.beadIndex===(data.malaSize||108)-1;
-    setData(d=>{
-      const firstToday=d.lastActive!==d.todayKey;
-      const previous=new Date();previous.setDate(previous.getDate()-1);
-      const streak=firstToday?(d.lastActive===dayKey(previous)?d.streak+1:1):d.streak;
-      let note=d.note;
-      crossed.forEach(n=>note+=(note?"\\n":"")+"🙏 "+en(n)+L(" कुल जाप पूर्ण — "," total jap completed — ")+dayKey(new Date()));
-      const next=d.beadIndex+1;
-      return {
-        ...d,
-        totalJap:d.totalJap+1,
-        todayJap:d.todayJap+1,
-        naamTotals:bumpNaam(d.naamTotals||{},d.naam,1),
-        lastNaam:d.naam,
-        beadIndex:next>=(d.malaSize||MALA)?0:next,
-        malasToday:next>=(d.malaSize||MALA)?d.malasToday+1:d.malasToday,
-        streak,
-        lastActive:d.todayKey,
-        note,
-        dohaIndex:d.dohaIndex+(next>=(d.malaSize||MALA)?1:0),
-        milestoneHistory:crossed.length
-          ?[...(d.milestoneHistory||[]),...crossed.map(total=>({total,date:d.todayKey}))]
-          :(d.milestoneHistory||[]),
-        milestoneDates:crossed.length
-          ?[...d.milestoneDates,...crossed.map(()=>d.todayKey)]
-          :d.milestoneDates
-      };
-    });
+    setData(d=>addJap(d,1,yesterdayKey(),milestoneNote));
     if(data.vibration){
       if(crossed.length){
         // 1.3–1.5 sec celebration pattern for each 5,000-jap milestone.
@@ -432,12 +439,6 @@ function AppShell(){
         dohaIndex:boundary?Math.max(0,d.dohaIndex-1):d.dohaIndex};
     });
     if(data.vibration)Haptics.selectionAsync();
-  };
-  const pickPhoto=async()=>{
-    const p=await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if(!p.granted){Alert.alert(L("अनुमति आवश्यक","Permission needed"),L("फोटो चुनने के लिए गैलरी की अनुमति दें।","Allow gallery access to choose a photo."));return;}
-    const r=await ImagePicker.launchImageLibraryAsync({mediaTypes:["images"],quality:.9});
-    if(!r.canceled)setData(d=>({...d,photo:r.assets[0].uri}));
   };
   const downloadMaharajGallery=async()=>{
     if(photoBusy)return;
@@ -674,7 +675,6 @@ function AppShell(){
                             <Text style={s.heroHeading}>{L("नाम में ही शांति है","Peace lives in the Name")}</Text>
             </View>
                       </View>
-          <Text style={s.heroInstruction}>{L("एकाग्र मन से नाम का स्मरण करें","Remember the Name with a focused mind")}</Text>
 
           <View style={s.malaWrap}>
             <Animated.View style={[s.malaBeadOrbit,{transform:[{scale:malaPulse}]}]}>
@@ -701,7 +701,7 @@ function AppShell(){
               </View>
             </Animated.View>
             <Animated.View style={{transform:[{scale:japScale}]}}>
-              <Pressable accessibilityRole="button" accessibilityLabel={L(`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`,`Add ${info.title} jap. ${todayMalaValue} of ${malaSize} in today's mala. ${data.todayJap} jap today.`)} accessibilityHint={L("एक जाप जोड़ने के लिए टैप करें।","Tap to add one jap.")} onPress={handleJapTap} style={s.malaTap}>
+              <Pressable accessibilityRole="button" accessibilityLabel={L(`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`,`Add ${info.title} jap. ${todayMalaValue} of ${malaSize} in today's mala. ${data.todayJap} jap today.`)} accessibilityHint={L("एक जाप जोड़ने के लिए टैप करें।","Tap to add one jap.")} onPress={handleJapTap} onLongPress={()=>{setAddDraft("");setAddOpen(true);}} delayLongPress={600} style={s.malaTap}>
                                 <Text style={[s.malaRam,{fontSize:centerFontSize(info.center),lineHeight:Math.round(centerFontSize(info.center)*1.3),textAlign:"center"}]}>{info.center}</Text>
                 <Text style={s.malaNumber}>{todayMalaValue}<Text style={s.malaDenom}> / {malaSize}</Text></Text>
                 <Text style={s.malaTapHint}>{L("जप के लिए दबाएँ","Tap to chant")}</Text>
@@ -717,6 +717,7 @@ function AppShell(){
             <View><Text style={s.heroMetric}>{en(data.totalJap)}</Text><Text style={s.heroMetricSub}>{L("कुल जाप","Total jap")}</Text></View>
           </View>
           <View style={{flexDirection:"row",justifyContent:"center",gap:10,marginTop:14,flexWrap:"wrap"}}>
+<Pressable accessibilityRole="button" accessibilityLabel={L("माला जोड़ें","Add malas")} accessibilityHint={L("हाथ की माला से किया जप एक साथ जोड़ें","Log jap done on a physical mala")} onPress={()=>{setAddDraft("");setAddOpen(true);}} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>{L("＋  माला जोड़ें","＋  Add malas")}</Text></Pressable>
 <Pressable accessibilityRole="button" accessibilityLabel={L("पिछला जाप वापस लें","Undo last jap")} onPress={undo} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>{L("↶  वापस","↶  Undo")}</Text></Pressable>
 <Pressable accessibilityRole="button" accessibilityLabel={L("स्क्रीन बंद जैसा जप मोड खोलें","Open screen-off jap mode")} accessibilityHint={L("स्क्रीन लगभग काली दिखेगी, फिर भी टैप या वॉल्यूम बटन से जाप गिना जाएगा","The screen looks almost black, but taps and volume buttons still count jap")} onPress={()=>setAod(true)} style={s.heroPill}><Text style={{color:"#FFF8ED",fontWeight:"700",fontSize:13}}>{L("🌙  स्क्रीन बंद जैसा मोड","🌙  Screen-off mode")}</Text></Pressable>
 </View>
@@ -751,13 +752,6 @@ function AppShell(){
             <Text style={[s.dohaSource,{color:c.muted}]}>{L(doha.source,doha.sourceEn||doha.source)}</Text>
             <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>{L("शब्दों को धीरे पढ़ें, भाव को महसूस करें","Read slowly, feel the meaning")}</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("अगला  →","Next  →")}</Text></Pressable></View>
           </LinearGradient>
-          <Pressable onPress={()=>selectTab("ध्यान")} style={{marginTop:8,marginBottom:8}}>
-            <LinearGradient colors={["#D87832","#B84E2F"]} start={{x:0,y:0}} end={{x:1,y:0}} style={s.meditationBanner}>
-              <View style={s.bannerIcon}><Text style={{fontSize:21,color:"#FFF5E8"}}>☾</Text></View>
-              <View style={{flex:1}}><Text style={s.bannerTitle}>{L("कुछ पल स्वयं के लिए","A few moments for yourself")}</Text><Text style={s.bannerSub}>{L("ध्यान शुरू करें · अपनी अवधि चुनें","Start meditating · choose any length")}</Text></View>
-              <Text style={s.bannerArrow}>→</Text>
-            </LinearGradient>
-          </Pressable>
         </>}
       </>}
 
@@ -1010,14 +1004,9 @@ function AppShell(){
           <Pressable accessibilityRole="switch" accessibilityLabel={L("बंद करने तक ध्वनि बजती रहे","Keep ringing until I close it")} accessibilityState={{checked:data.alarmRepeat}} onPress={()=>setData(d=>({...d,alarmRepeat:!d.alarmRepeat}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("बंद करने तक ध्वनि बजती रहे","Keep ringing until I close it")}</Text><Text style={{color:c.gold,fontWeight:"800"}}>{data.alarmRepeat?L("चालू","ON"):L("बंद","OFF")}</Text></Pressable>
           <Text style={[s.helperText,{color:c.muted,marginBottom:6}]}>{L("ऐप खुला हो तो ध्वनि बंद करने तक बजती है। फ़ोन लॉक हो तो सूचना के साथ एक बार बजती है और अलार्म वॉल्यूम का उपयोग करती है।","With the app open, the tone rings until you close it. With the phone locked, it plays once with the notification at alarm volume.")}</Text>
           <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
-          <Text style={[s.settingLabel,{color:c.ink}]}>{L("हनुमान जी का चित्र","Hanuman ji's picture")}</Text>
-          {data.photo?<Image source={{uri:data.photo}} style={s.photoPreview}/>:<View style={[s.photoPlaceholder,{backgroundColor:c.surface2,borderColor:c.line}]}><Text style={{fontSize:12,color:c.muted}}>{L("अपना प्रिय चित्र चुनें","Choose your favourite picture")}</Text></View>}
-          <View style={s.row}><View style={{flex:1}}><Button label={L("गैलरी से चुनें","Choose from gallery")} onPress={pickPhoto}/></View>{!!data.photo&&<Button label={L("हटाएँ","Remove")} quiet small onPress={()=>setData(d=>({...d,photo:null}))}/>}</View>
-          <View style={{height:1,backgroundColor:c.line,marginVertical:14}}/>
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("आपका डेटा","Your data")}</Text>
           <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>{L("आपका jap डेटा इस फ़ोन पर सेव होता है और Google खाते में अपने आप sync होता है।","Your jap data is saved on this phone and syncs to your Google account automatically.")}</Text>
           <View style={s.row}><View style={{flex:1}}><Button label="Backup export" onPress={exportData}/></View><View style={{flex:1}}><Button label="Backup import" quiet onPress={importData}/></View></View>
-          <Text style={[s.helperText,{color:c.muted,marginTop:8}]}>{L("Health Connect से कोई डेटा साझा नहीं किया जाता।","No data is shared with Health Connect.")}</Text>
         </Card>
         <Card>
           <SectionTitle children={L("आपका Google खाता","Your Google account")} sub={L("निजी जाप • सुरक्षित Cloud Backup","Private jap • secure cloud backup")}/>
@@ -1046,6 +1035,12 @@ function AppShell(){
         <Text style={[s.footerNote,{color:c.muted}]}>{L("शांति बाहर नहीं, भीतर मिलती है।  ·  जय श्री राम","Peace is found within, not outside.  ·  Jai Shri Ram")}</Text>
       </>}
     </Animated.ScrollView>
+    {toast&&<View pointerEvents="box-none" style={{position:"absolute",left:16,right:16,bottom:data.distractionFree?24:92,alignItems:"center"}}>
+      <View accessibilityLiveRegion="polite" style={{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:dark?"#F8F2E8":"#201B42",borderRadius:16,paddingVertical:12,paddingHorizontal:16,maxWidth:520,shadowColor:"#000",shadowOpacity:0.25,shadowRadius:12,shadowOffset:{width:0,height:4},elevation:6}}>
+        <Text style={{color:dark?"#201B42":"#FFF8ED",fontWeight:"600",flexShrink:1}}>{toast.text}</Text>
+        {toast.undo&&<Pressable accessibilityRole="button" hitSlop={10} onPress={()=>{toast.undo?.();setToast(null);}}><Text style={{color:dark?"#B8741F":"#F6C879",fontWeight:"800"}}>{L("वापस लें","UNDO")}</Text></Pressable>}
+      </View>
+    </View>}
     {!data.distractionFree&&<View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
       {navItems.map(item=>{
         const active=tab===item.key;
@@ -1058,6 +1053,28 @@ function AppShell(){
         </Pressable>;
       })}
     </View>}
+    <Modal transparent visible={addOpen} animationType="slide" onRequestClose={()=>setAddOpen(false)}>
+      <Pressable accessibilityLabel={L("बंद करें","Close")} onPress={()=>setAddOpen(false)} style={{flex:1,backgroundColor:"rgba(0,0,0,0.5)",justifyContent:"flex-end"}}>
+        <Pressable onPress={()=>{}} style={{backgroundColor:c.surface,borderTopLeftRadius:26,borderTopRightRadius:26,padding:20,paddingBottom:30}}>
+          <Text accessibilityRole="header" style={{color:c.ink,fontSize:19,fontWeight:"800",marginBottom:2}}>{L("जप जोड़ें","Log jap")}</Text>
+          <Text style={{color:c.muted,fontSize:12,marginBottom:14}}>{L("हाथ की माला या कहीं और किया जप यहाँ जोड़ें — "+info.title+" में गिना जाएगा।","Add jap you did on a physical mala or elsewhere. It counts as "+info.title+".")}</Text>
+          <View style={{flexDirection:"row",flexWrap:"wrap",gap:10,marginBottom:16}}>
+            {[1,3,5,11].map(m=><Pressable key={m} accessibilityRole="button" accessibilityLabel={L(m+" माला जोड़ें","Add "+m+(m===1?" mala":" malas"))} onPress={()=>addBulk(m*malaSize)} style={{flexGrow:1,minWidth:70,paddingVertical:14,borderRadius:16,alignItems:"center",backgroundColor:c.soft,borderWidth:1,borderColor:c.line}}>
+              <Text style={{color:c.ink,fontWeight:"800",fontSize:18}}>+{m}</Text>
+              <Text style={{color:c.muted,fontSize:11}}>{L("माला","mala"+(m===1?"":"s"))} · {en(m*malaSize)}</Text>
+            </Pressable>)}
+          </View>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("या जप की संख्या लिखें","Or type a number of jap")}</Text>
+          <View style={{flexDirection:"row",gap:10,alignItems:"center"}}>
+            <TextInput value={addDraft} onChangeText={v=>setAddDraft(v.replace(/[^0-9]/g,"").slice(0,6))} keyboardType="number-pad" placeholder="250" placeholderTextColor={c.muted} accessibilityLabel={L("जप की संख्या","Number of jap")} style={{flex:1,borderWidth:1,borderColor:c.line,borderRadius:14,paddingHorizontal:14,paddingVertical:11,color:c.ink,fontSize:16}}/>
+            <Pressable accessibilityRole="button" accessibilityState={{disabled:!Number(addDraft)}} disabled={!Number(addDraft)} onPress={()=>addBulk(Number(addDraft))} style={{paddingVertical:13,paddingHorizontal:22,borderRadius:14,backgroundColor:Number(addDraft)?c.gold:c.soft}}>
+              <Text style={{color:Number(addDraft)?"#201B42":c.muted,fontWeight:"800"}}>{L("जोड़ें","Add")}</Text>
+            </Pressable>
+          </View>
+          <Text style={[s.helperText,{color:c.muted,marginTop:12}]}>{L("सुझाव: बड़े गोले को देर तक दबाने से भी यह खुलता है।","Tip: long-press the big circle to open this too.")}</Text>
+        </Pressable>
+      </Pressable>
+    </Modal>
     <Modal transparent visible={naamOpen} animationType="slide" onRequestClose={()=>setNaamOpen(false)}>
       <Pressable accessibilityLabel={L("बंद करें","Close")} onPress={()=>setNaamOpen(false)} style={{flex:1,backgroundColor:"rgba(0,0,0,0.5)",justifyContent:"flex-end"}}>
         <Pressable onPress={()=>{}} style={{backgroundColor:c.surface,borderTopLeftRadius:26,borderTopRightRadius:26,padding:18,paddingBottom:28,maxHeight:"85%"}}>

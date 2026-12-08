@@ -22,12 +22,6 @@
           ]
         }
       ],
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "हनुमान जी की फोटो चुनने के लिए गैलरी की अनुमति दें।"
-        }
-      ],
       "react-native-nitro-google-signin",
       "./plugins/withLockScreenJap",
       "expo-audio"
