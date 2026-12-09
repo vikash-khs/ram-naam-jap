@@ -7,7 +7,11 @@ import {LinearGradient} from "expo-linear-gradient";
 import {Text, TextInput} from "./components/AppText";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import {GoogleSans_400Regular, GoogleSans_500Medium, GoogleSans_600SemiBold, GoogleSans_700Bold} from "@expo-google-fonts/google-sans";
+// Each weight is loaded from its own file: importing the package index would also bundle four unused italic fonts (~8 MB).
+const GoogleSans_400Regular=require("@expo-google-fonts/google-sans/400Regular/GoogleSans_400Regular.ttf");
+const GoogleSans_500Medium=require("@expo-google-fonts/google-sans/500Medium/GoogleSans_500Medium.ttf");
+const GoogleSans_600SemiBold=require("@expo-google-fonts/google-sans/600SemiBold/GoogleSans_600SemiBold.ttf");
+const GoogleSans_700Bold=require("@expo-google-fonts/google-sans/700Bold/GoogleSans_700Bold.ttf");
 import {playTone, stopTone, previewTone} from "./components/sounds";
 import {TONES, toneLabel, isToneId, type MeditationTone, type MalaTone} from "./core/tones";
 import LottieView from "lottie-react-native";
@@ -29,6 +33,7 @@ import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker,
 import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
 import {addJap, reachesGoal, removeJap} from "./core/japCount";
+import {prepareImport} from "./core/backupImport";
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
 import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
@@ -649,32 +654,16 @@ function AppShell(){
     const r=await DocumentPicker.getDocumentAsync({type:"application/json",copyToCacheDirectory:true});
     if(r.canceled)return;
     try{
-      const raw=await FileSystem.readAsStringAsync(r.assets[0].uri),parsed=JSON.parse(raw);
-      if(typeof parsed.totalJap!=="number"||!parsed.days)throw Error();
-      const base=initialData(dayKey(new Date()));
-      const legacyTodayJap=typeof parsed.todayJap==="number"
-        ? parsed.todayJap
-        : Math.max(0,Number(parsed.malas||0)*MALA+Number(parsed.count||0));
-      const migratedDays=Object.fromEntries(Object.entries(parsed.days||{}).map(([key,value])=>{
-        const v=value as any;
-        const jap=typeof v.jap==="number"?v.jap:
-          (typeof v.totalJap==="number"?v.totalJap:Number(v.malas||0)*MALA+Number(v.count||0));
-        return [key,{
-          date:v.date||key,
-          jap,
-          malas:typeof v.malas==="number"?v.malas:Math.floor(jap/MALA),
-          note:typeof v.note==="string"?v.note:"",
-          milestones:Array.isArray(v.milestones)?v.milestones:[]
-        }];
-      }));
-      setData(current=>mergeSadhanaData(current,{
-        ...base,
-        ...parsed,
-        todayJap:typeof parsed.todayJap==="number"?parsed.todayJap:legacyTodayJap,
-        beadIndex:typeof parsed.beadIndex==="number"?parsed.beadIndex:Number(parsed.count??legacyTodayJap%MALA),
-        malasToday:typeof parsed.malasToday==="number"?parsed.malasToday:Number(parsed.malas??Math.floor(legacyTodayJap/MALA)),
-        days:migratedDays
-      }));
+      const raw=await FileSystem.readAsStringAsync(r.assets[0].uri);
+      const {data:imported,summary}=prepareImport(JSON.parse(raw),dayKey(new Date()));
+      // Show what the file holds before merging it, since a merge keeps the larger numbers and cannot be undone.
+      Alert.alert(
+        L("बैकअप लाएँ?","Import this backup?"),
+        L("कुल जाप: "+en(summary.totalJap)+"\nदिन: "+summary.days+"\nक्रम: "+summary.streak+" दिन","Total jap: "+en(summary.totalJap)+"\nDays: "+summary.days+"\nStreak: "+summary.streak+" days")
+          +(summary.capped?L("\n\nकुछ असंभव संख्याएँ सीमित की गईं।","\n\nSome impossible numbers were capped."):"")
+          +L("\n\nयह आपके वर्तमान जाप के साथ मिलाया जाएगा।","\n\nIt will be merged with your current jap."),
+        [{text:L("रद्द करें","Cancel"),style:"cancel"},{text:L("लाएँ","Import"),onPress:()=>{quietDataChange();setData(current=>mergeSadhanaData(current,imported));}}]
+      );
     }catch{Alert.alert(L("त्रुटि","Error"),L("यह backup file सही नहीं है।","This backup file is not valid."));}
   };
   const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:clampGoal(d.dailyGoal+delta)}));
@@ -1301,8 +1290,8 @@ function AppShell(){
           </View>
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("या जप की संख्या लिखें","Or type a number of jap")}</Text>
           <View style={{flexDirection:"row",gap:10,alignItems:"center"}}>
-            <TextInput value={addDraft} onChangeText={v=>setAddDraft(v.replace(/[^0-9]/g,"").slice(0,6))} keyboardType="number-pad" placeholder="250" placeholderTextColor={c.muted} accessibilityLabel={L("जप की संख्या","Number of jap")} style={{flex:1,borderWidth:1,borderColor:c.line,borderRadius:14,paddingHorizontal:14,paddingVertical:11,color:c.ink,fontSize:16}}/>
-            <Pressable accessibilityRole="button" accessibilityState={{disabled:!Number(addDraft)}} disabled={!Number(addDraft)} onPress={()=>addBulk(Number(addDraft))} style={{paddingVertical:13,paddingHorizontal:22,borderRadius:14,backgroundColor:Number(addDraft)?c.gold:c.soft}}>
+            <TextInput value={addDraft} onChangeText={v=>setAddDraft(v.replace(/[^0-9]/g,"").slice(0,6))} keyboardType="number-pad" placeholder="250" placeholderTextColor={c.muted} accessibilityLabel={L("जप की संख्या","Number of jap")} style={{flex:1,minWidth:0,borderWidth:1,borderColor:c.line,borderRadius:14,paddingHorizontal:14,paddingVertical:11,color:c.ink,fontSize:16}}/>
+            <Pressable accessibilityRole="button" accessibilityState={{disabled:!Number(addDraft)}} disabled={!Number(addDraft)} onPress={()=>addBulk(Number(addDraft))} style={{flexShrink:0,paddingVertical:13,paddingHorizontal:22,borderRadius:14,backgroundColor:Number(addDraft)?c.gold:c.soft}}>
               <Text style={{color:Number(addDraft)?"#201B42":c.muted,fontWeight:"800"}}>{L("जोड़ें","Add")}</Text>
             </Pressable>
           </View>

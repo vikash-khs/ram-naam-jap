@@ -27,7 +27,7 @@ export const initialData=(date:string):AppData=>({
   showStreak:true,streakReminder:true,meditateWithMala:true,
   chantSecToday:0,lastTapAt:0,weeklySummary:true
 });
-function normalizeData(value:unknown,fallback:AppData):AppData{
+export function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
   const raw=value as Partial<AppData>;
   const number=(v:unknown,otherwise:number)=>typeof v==="number"&&Number.isFinite(v)?Math.max(0,Math.floor(v)):otherwise;
