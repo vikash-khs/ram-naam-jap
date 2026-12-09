@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {
-  Alert, Animated, AppState, Easing, Image, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share, StyleSheet,
+  Alert, Animated, AppState, Easing, Image, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share,
   UIManager, Vibration, View, useColorScheme
 } from "react-native";
 import {LinearGradient} from "expo-linear-gradient";
@@ -33,6 +33,9 @@ import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
 import {getInstallId} from "./services/installId";
+import {GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
+import {s} from "./ui/styles";
+import {ActivityRing, Button, Card, Chip, ModalHeader, SectionTitle, Toggle} from "./ui/components";
 import {settle, writerFor} from "./core/ledger";
 import {historyMonths, achievements, type Achievement} from "./core/history";
 import {startJapSession, pauseJapSession, resumeJapSession, japSessionElapsedMs, countInJapSession, finishJapSession, summarizeJapSession, type JapSessionRecord} from "./core/japSession";
@@ -50,22 +53,9 @@ const GoogleSans_500Medium=require("@expo-google-fonts/google-sans/500Medium/Goo
 const GoogleSans_600SemiBold=require("@expo-google-fonts/google-sans/600SemiBold/GoogleSans_600SemiBold.ttf");
 const GoogleSans_700Bold=require("@expo-google-fonts/google-sans/700Bold/GoogleSans_700Bold.ttf");
 
-const GOLD="#F6C879";
 const durations=[12,24,36,48,60,120,240,360];
 type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number;startedAt?:number};
 const SESSION_KEY="ram-naam-running-session-v1";
-type Palette={
-  bg:string;surface:string;surface2:string;ink:string;muted:string;line:string;
-  gold:string;accent:string;soft:string;heroText:string;nav:string;
-};
-const light:Palette={
-  bg:"#F4F0E9",surface:"#FFFFFF",surface2:"#F8F3EC",ink:"#201B42",muted:"#817D8A",
-  line:"#E8E0D5",gold:"#D69C42",accent:"#D96E28",soft:"#F7EBDD",heroText:"#FFF8ED",nav:"#FFFCF7"
-};
-const night:Palette={
-  bg:"#090F20",surface:"#121B31",surface2:"#17233D",ink:"#F8F2E8",muted:"#9BA8C0",
-  line:"#273652",gold:"#F6C879",accent:"#F28A43",soft:"#29334D",heroText:"#FFF8ED",nav:"#10192B"
-};
 const hindiDate=(date:Date,language:"hi"|"en"="hi")=>date.toLocaleDateString(language==="en"?"en-IN":"hi-IN",{weekday:"long",day:"numeric",month:"long"});
 const greeting=(date:Date,language:"hi"|"en"="hi")=>{const h=date.getHours();return language==="en"?(h<11?"Good morning":h<16?"Good afternoon":h<20?"Good evening":"Good night"):(h<11?"सुप्रभात":h<16?"शुभ दोपहर":h<20?"शुभ संध्या":"शुभ रात्रि")};
 
@@ -149,12 +139,11 @@ function AppShell(){
   const online=network.isConnected===true&&network.isInternetReachable!==false;
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular,GoogleSans_400Regular,GoogleSans_500Medium,GoogleSans_600SemiBold,GoogleSans_700Bold,...Ionicons.font});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
-  const basePalette=dark?night:light;
   const th=naamTheme(data.naam);
-  const c0=data.highContrast?{...basePalette,muted:dark?"#D6DFEE":"#514B58"}:basePalette;
   // A soft page tint follows the chosen name in light mode (saffron for Ram, yellow for Radha).
-  const c=!dark&&!data.highContrast&&th.bgLight?{...c0,bg:th.bgLight}:c0;
+  const c=useMemo(()=>paletteFor({dark,highContrast:data.highContrast,tintBg:th.bgLight}),[dark,data.highContrast,th.bgLight]);
   const info=naamInfo(data.naam,data.customNaam,data.language);
+  const theme=useMemo(()=>({c,dark}),[c,dark]);
   const screenMotion=useRef(new Animated.Value(1)).current;
   const japScale=useRef(new Animated.Value(1)).current;
   const malaPulse=useRef(new Animated.Value(1)).current;
@@ -738,17 +727,6 @@ function AppShell(){
   const doha=verses[data.dohaIndex%verses.length];
   const timerText=String(Math.floor(remainingMs/60000)).padStart(2,"0")+":"+String(Math.floor(remainingMs/1000)%60).padStart(2,"0");
 
-  const Card=({children,style}: {children:React.ReactNode;style?:any})=>
-    <View style={[s.card,{backgroundColor:c.surface,borderColor:c.line},style]}>{children}</View>;
-  const SectionTitle=({title,sub}: {title:string;sub?:string})=>
-    <View style={{marginBottom:14}}>
-      <Text style={[s.sectionTitle,{color:c.ink}]}>{title}</Text>
-      {!!sub&&<Text style={[s.sectionSub,{color:c.muted}]}>{sub}</Text>}
-    </View>;
-  const Button=({label,onPress,small=false,quiet=false}: {label:string;onPress:()=>void;small?:boolean;quiet?:boolean})=>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({pressed})=>[s.button,small&&s.buttonSmall,quiet&&{backgroundColor:c.soft},pressed&&s.pressed]}>
-      <Text style={[s.buttonText,{color:quiet?c.ink:"#201B42"},small&&{fontSize:13}]}>{label}</Text>
-    </Pressable>;
   const meditationToneOptions:MeditationTone[]=[...TONES.map(x=>x.id),"default","vibrate"];
   const malaToneOptions:MalaTone[]=["off",...TONES.map(x=>x.id)];
   /** Tapping a tone selects it and plays a short preview. */
@@ -764,11 +742,6 @@ function AppShell(){
           <Text style={{color:onDark?"#FFF8ED":c.ink,fontWeight:selected?"700":"500",fontSize:13}}>{(isToneId(o)?"♪  ":"")+toneLabel(o,data.language)}</Text>
         </Pressable>;
       })}
-    </View>;
-  /** Visual on/off switch used at the end of setting rows (the whole row is the tap target). */
-  const Toggle=({on}:{on:boolean})=>
-    <View importantForAccessibility="no-hide-descendants" style={{width:44,height:26,borderRadius:13,padding:3,backgroundColor:on?c.gold:(dark?"#3A4560":"#D9D2C7"),justifyContent:"center"}}>
-      <View style={{width:20,height:20,borderRadius:10,backgroundColor:"#FFFFFF",alignSelf:on?"flex-end":"flex-start",shadowColor:"#000",shadowOpacity:0.2,shadowRadius:2,shadowOffset:{width:0,height:1},elevation:2}}/>
     </View>;
   /** The tappable mala, shared by the home card and the meditation focus view. */
   const renderMala=()=>(
@@ -827,17 +800,12 @@ function AppShell(){
     :a.target===1?L("पहला जाप सत्र","First jap session"):L(a.target+" जाप सत्र",a.target+" jap sessions");
   const ACH_ICON={total:"infinite",day:"trophy",malas:"flower",streak:"flame",session:"stopwatch"} as const;
   const ACH_GROUPS:[Achievement["group"],string][]=[["total",L("कुल जाप","Total jap")],["day",L("बड़े दिन","Big days")],["malas",L("एक दिन में माला","Malas in a day")],["streak",L("निरंतरता","Streaks")],["session",L("जाप सत्र","Jap sessions")]];
-  const ModalHeader=({title,onClose}:{title:string;onClose:()=>void})=>
-    <View style={[s.modalHeader,{borderColor:c.line}]}>
-      <Text accessibilityRole="header" style={[s.sectionTitle,{color:c.ink,flex:1}]}>{title}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={L("बंद करें","Close")} onPress={onClose} hitSlop={10} style={({pressed})=>[s.sessionBtn,{borderColor:c.line},pressed&&s.pressed]}><Ionicons name="close" size={20} color={c.ink}/></Pressable>
-    </View>;
   const renderHistoryModal=()=>{
     if(!historyOpen)return null;
     const months=historyMonths(data.days,{date:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:Math.round(data.chantSecToday),note:data.note},data.japSessions);
     return <Modal visible animationType="slide" onRequestClose={()=>setHistoryOpen(false)}>
       <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
-        <ModalHeader title={L("साधना इतिहास","Sadhana history")} onClose={()=>setHistoryOpen(false)}/>
+        <ModalHeader title={L("साधना इतिहास","Sadhana history")} closeLabel={L("बंद करें","Close")} onClose={()=>setHistoryOpen(false)}/>
         <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
           {months.length===0&&<Text style={[s.helperText,{color:c.muted,textAlign:"center",marginTop:40}]}>{L("जाप करने पर यहाँ हर दिन का हिसाब दिखेगा।","Each day's jap will appear here once you start chanting.")}</Text>}
           {months.slice(0,historyMonthsShown).map(m=><Card key={m.key}>
@@ -863,7 +831,7 @@ function AppShell(){
     if(!achievementsOpen)return null;
     return <Modal visible animationType="slide" onRequestClose={()=>setAchievementsOpen(false)}>
       <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
-        <ModalHeader title={L("उपलब्धियाँ","Achievements")} onClose={()=>setAchievementsOpen(false)}/>
+        <ModalHeader title={L("उपलब्धियाँ","Achievements")} closeLabel={L("बंद करें","Close")} onClose={()=>setAchievementsOpen(false)}/>
         <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
           <Text style={[s.helperText,{color:c.muted,marginBottom:12}]}>{earnedCount+" / "+achievementList.length+L(" प्राप्त — हर पड़ाव प्रभु-स्मरण का उत्सव है।"," earned — every step is a celebration of remembrance.")}</Text>
           {ACH_GROUPS.map(([g,title])=><Card key={g}><SectionTitle title={title}/>
@@ -879,28 +847,6 @@ function AppShell(){
         </ScrollView>
       </SafeAreaView>
     </Modal>;
-  };
-  const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
-    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={({pressed})=>[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line},pressed&&s.pressed]}>
-      <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
-    </Pressable>;
-  /** Progress ring: 36 dots on a thin track. Everything is centred on one box with no border, so dots and track line up on every phone. */
-  const RING=140,RING_R=60,DOT=7;
-  const ActivityRing=({label,value,goal,color,unit}:{label:string;value:number;goal:number;color:string;unit:string})=>{
-    const progress=Math.min(1,value/Math.max(1,goal));
-    const lit=Math.round(progress*36);
-    return <View accessible accessibilityLabel={label+": "+Math.round(progress*100)+"%, "+en(value)+" "+unit} style={{width:RING,height:RING,alignItems:"center",justifyContent:"center"}}>
-      <View style={{position:"absolute",left:RING/2-RING_R,top:RING/2-RING_R,width:RING_R*2,height:RING_R*2,borderRadius:RING_R,borderWidth:1.5,borderColor:c.line}}/>
-      {Array.from({length:36},(_,i)=>{
-        const angle=(i/36)*Math.PI*2-Math.PI/2,x=RING/2+Math.cos(angle)*RING_R,y=RING/2+Math.sin(angle)*RING_R;
-        return <View key={i} style={{position:"absolute",left:x-DOT/2,top:y-DOT/2,width:DOT,height:DOT,borderRadius:DOT/2,backgroundColor:i<lit?color:c.line}}/>;
-      })}
-      <View style={{width:RING_R*2-26,alignItems:"center"}}>
-        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1} style={[s.activityPct,{color:c.ink}]}>{Math.min(100,Math.round(progress*100))}%</Text>
-        <Text numberOfLines={1} maxFontSizeMultiplier={1.1} style={[s.activityLabel,{color:c.muted}]}>{label}</Text>
-        <Text numberOfLines={1} adjustsFontSizeToFit maxFontSizeMultiplier={1.1} style={[s.activityValue,{color:c.ink}]}>{en(value)} {unit}</Text>
-      </View>
-    </View>;
   };
   const navItems=[
     {key:"साधना",icon:"flower",symbol:"राम",label:L("साधना","Jap")},
@@ -941,7 +887,7 @@ function AppShell(){
     </SafeAreaView>;
   }
 
-  return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
+  return <ThemeContext.Provider value={theme}><SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
     {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} hapticStyle={data.hapticStrength==="off"?"light":data.hapticStrength} naamLabel={info.center} language={data.language} onTap={tap} onClose={()=>setAod(false)}/>}
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
@@ -1571,216 +1517,5 @@ function AppShell(){
         </LinearGradient>
       </View>
     </Modal>
-  </SafeAreaView>;
+  </SafeAreaView></ThemeContext.Provider>;
 }
-
-const s=StyleSheet.create({
-  topbar:{flexDirection:"row",alignItems:"center",gap:11,marginBottom:16},
-  brandMark:{width:42,height:42,borderRadius:15,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",borderWidth:1,borderColor:"#B98C52",overflow:"hidden"},
-  brandLottie:{position:"absolute",width:66,height:66,opacity:0.85},
-  brandRam:{fontSize:16,color:GOLD,fontWeight:"900"},
-  authBrandRam:{fontSize:27,color:GOLD,fontWeight:"900"},
-  brandTitle:{fontSize:17,fontWeight:"800"},
-  brandSubtitle:{fontSize:11,marginTop:2,fontWeight:"500"},
-  streakPill:{paddingHorizontal:12,paddingVertical:8,borderRadius:16,borderWidth:1,flexDirection:"row",alignItems:"center",gap:6},
-  welcomeRow:{flexDirection:"row",alignItems:"flex-end",justifyContent:"space-between",marginBottom:13},
-  greeting:{fontSize:13},dateLine:{fontSize:15,fontWeight:"800",marginTop:3},
-  mantraTag:{fontSize:11,fontWeight:"700",letterSpacing:.4,paddingBottom:2},
-  hero:{borderRadius:28,padding:19,overflow:"hidden",marginBottom:18,borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
-  heroGlowOne:{position:"absolute",width:230,height:230,borderRadius:120,backgroundColor:"rgba(230,173,99,0.12)",top:85,left:-90},
-  heroGlowTwo:{position:"absolute",width:180,height:180,borderRadius:100,backgroundColor:"rgba(143,130,220,0.12)",right:-70,bottom:10},
-  heroTop:{flexDirection:"row",alignItems:"flex-start",justifyContent:"space-between"},
-  heroEyebrow:{color:"#E8C88E",fontSize:9,fontWeight:"800",letterSpacing:2},
-  heroHeading:{color:"#FFF8ED",fontSize:21,fontWeight:"800",marginTop:5},
-  liveBadge:{flexDirection:"row",alignItems:"center",gap:6,paddingHorizontal:9,paddingVertical:6,borderRadius:12,backgroundColor:"rgba(255,255,255,0.1)",borderWidth:1,borderColor:"rgba(255,255,255,0.14)"},
-  liveDot:{width:6,height:6,borderRadius:5,backgroundColor:"#A6D9A7"},
-  liveText:{color:"#E8E8F0",fontSize:8,fontWeight:"800",letterSpacing:1},
-  heroInstruction:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:8},
-  malaWrap:{width:250,height:250,alignSelf:"center",marginTop:8,marginBottom:7,alignItems:"center",justifyContent:"center"},
-  malaBeadOrbit:{position:"absolute",width:250,height:250},
-  malaBead:{position:"absolute",borderRadius:8,borderWidth:1,alignItems:"center",justifyContent:"center",shadowColor:"#3E2415",shadowOpacity:0.48,shadowRadius:3,elevation:3},
-  malaBeadGloss:{position:"absolute",left:1.2,top:1.1,width:3.2,height:2.5,borderRadius:3,backgroundColor:"#F0C99B",transform:[{rotate:"-28deg"}]},
-  malaGuruBead:{position:"absolute",left:115,top:6,width:20,height:20,borderRadius:10,backgroundColor:"#D9A441",borderWidth:1.5,borderColor:"#FFE3A3",shadowColor:"#7A4A10",shadowOpacity:0.6,shadowRadius:5,elevation:5},
-  malaGuruBeadHighlight:{width:6,height:6,borderRadius:3,backgroundColor:"#FFF3CF",position:"absolute",left:4,top:3},
-  malaTap:{width:168,height:168,borderRadius:100,backgroundColor:"rgba(13,20,48,0.72)",borderWidth:1,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center",shadowColor:"#000",shadowOpacity:.35,shadowRadius:22,elevation:8},
-  malaTapHint:{fontSize:10,color:"rgba(255,248,237,0.66)",letterSpacing:1.2,fontWeight:"700"},
-  malaRam:{fontSize:51,color:"#F8CE86",lineHeight:66},
-  malaNumber:{fontSize:20,color:"#FFF7E9",fontWeight:"800",marginTop:1},
-  malaDenom:{fontSize:11,color:"rgba(255,248,237,0.58)",fontWeight:"500"},
-  heroBottom:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",borderTopWidth:1,borderBottomWidth:1,borderColor:"rgba(255,255,255,0.13)",paddingVertical:12,marginTop:4},
-  heroMetric:{color:"#FFF6E9",fontSize:18,fontWeight:"800",textAlign:"center"},
-  heroMetricSub:{color:"rgba(255,248,237,0.62)",fontSize:9,marginTop:2,textAlign:"center"},
-  heroDivider:{height:30,width:1,backgroundColor:"rgba(255,255,255,0.15)"},
-  heroAction:{backgroundColor:"#F3C879",paddingVertical:13,borderRadius:15,alignItems:"center",marginTop:13},
-  heroActionText:{color:"#282044",fontWeight:"900",fontSize:14},
-  undoLink:{alignItems:"center",paddingTop:12},
-  undoText:{color:"rgba(255,248,237,0.65)",fontSize:11},
-  sectionRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:10,marginTop:2},
-  sectionTitle:{fontSize:18,fontWeight:"800"},
-  sectionSub:{fontSize:12,marginTop:3},
-  percentLabel:{fontSize:18,fontWeight:"900"},
-  card:{borderRadius:24,padding:18,marginBottom:14,borderWidth:1,elevation:2,shadowColor:"#15203A",shadowOpacity:.07,shadowRadius:16,shadowOffset:{width:0,height:6}},
-  row:{flexDirection:"row",justifyContent:"space-around",alignItems:"center",gap:8,marginVertical:8},
-  goalTop:{flexDirection:"row",justifyContent:"space-between",alignItems:"center"},
-  goalValue:{fontSize:27,fontWeight:"900"},
-  goalOf:{fontSize:15,fontWeight:"500"},
-  muted:{fontSize:12,marginTop:3},
-  goalIcon:{width:40,height:40,borderRadius:14,alignItems:"center",justifyContent:"center"},
-  progressTrack:{height:9,borderRadius:10,overflow:"hidden",marginTop:15,marginBottom:10},
-  progressFill:{height:"100%",borderRadius:10},
-  goalControls:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:2},
-  goalMalaLabel:{fontSize:13,fontWeight:"800"},
-  helperText:{fontSize:11,lineHeight:18,marginTop:9},
-  button:{backgroundColor:"#E9A354",paddingHorizontal:15,paddingVertical:12,borderRadius:13,alignItems:"center",justifyContent:"center"},
-  buttonSmall:{paddingHorizontal:16,paddingVertical:9},
-  buttonText:{fontWeight:"800",fontSize:14},
-  dohaCard:{borderRadius:23,padding:19,borderWidth:1,marginBottom:10},
-  dohaQuote:{fontSize:40,lineHeight:40,fontWeight:"900"},
-  dohaText:{fontFamily:"Tiro",fontSize:19,lineHeight:35,marginVertical:6},
-  dohaSource:{fontSize:11,marginTop:10},
-  dohaFooter:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:8},
-  nextDoha:{paddingHorizontal:13,paddingVertical:9,borderRadius:12,backgroundColor:"rgba(207,153,81,0.18)"},
-  meditationBanner:{borderRadius:21,padding:15,flexDirection:"row",alignItems:"center",gap:12},
-  bannerIcon:{width:43,height:43,borderRadius:14,backgroundColor:"rgba(255,255,255,0.14)",alignItems:"center",justifyContent:"center"},
-  bannerTitle:{fontSize:15,color:"#FFF8ED",fontWeight:"800"},
-  bannerSub:{fontSize:10,color:"rgba(255,248,237,0.75)",marginTop:4},
-  bannerArrow:{color:"#FFF4E4",fontSize:23},
-  targetHero:{padding:22,borderRadius:27,marginBottom:16,overflow:"hidden"},
-  targetEyebrow:{fontSize:9,fontWeight:"800",letterSpacing:1.9,color:"#E9CD98"},
-  targetNumber:{fontSize:48,fontWeight:"900",color:"#FFF8ED",marginTop:12},
-  progressTrackDark:{height:10,borderRadius:9,backgroundColor:"rgba(255,255,255,0.16)",overflow:"hidden",marginTop:8},
-  targetSub:{color:"rgba(255,248,237,0.83)",fontSize:13,marginTop:12,fontWeight:"700"},
-  targetQuote:{color:"rgba(255,248,237,0.6)",fontSize:12,marginTop:12},
-  metricGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",rowGap:10,marginBottom:12},
-  metricCard:{width:"48.5%",marginBottom:0},
-  metricLabel:{fontSize:11,fontWeight:"600"},
-  metricValue:{fontSize:22,fontWeight:"900",marginTop:8},
-  metricUnit:{fontSize:10,marginTop:1},
-  projectionNumber:{fontSize:29,fontWeight:"900"},
-  notice:{borderRadius:15,padding:13,flexDirection:"row",alignItems:"center",gap:10,marginTop:14},
-  meditationHero:{borderRadius:28,padding:20,alignItems:"center",marginBottom:15},
-  meditationHeading:{fontSize:27,fontWeight:"800",color:"#FFF8ED",marginTop:12},
-  meditationSub:{color:"rgba(255,248,237,0.68)",fontSize:12,marginTop:4},
-  timerRingOuter:{width:222,height:222,borderRadius:120,borderWidth:1,borderColor:"rgba(246,200,121,0.22)",alignItems:"center",justifyContent:"center",marginVertical:18,overflow:"visible"},
-  breathingLottie:{position:"absolute",width:292,height:292,opacity:0.88},
-  timerRingMiddle:{width:195,height:195,borderRadius:100,borderWidth:2,borderColor:"rgba(246,200,121,0.42)",alignItems:"center",justifyContent:"center"},
-  timerRingInner:{width:170,height:170,borderRadius:90,backgroundColor:"rgba(10,16,40,0.35)",alignItems:"center",justifyContent:"center"},
-  timerText:{fontSize:43,fontWeight:"300",color:"#FFF8ED",fontVariant:["tabular-nums"]},
-  timerCaption:{fontSize:9,color:"#E9CD98",letterSpacing:2,marginTop:2,fontWeight:"800"},
-  durationTitle:{fontSize:13,color:"#FFF8ED",fontWeight:"800",marginBottom:11},
-  durationGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",gap:8},
-  durationButton:{width:"22%",paddingVertical:10,borderRadius:13,alignItems:"center",backgroundColor:"rgba(255,255,255,0.1)",borderWidth:1,borderColor:"rgba(255,255,255,0.13)"},
-  durationSelected:{backgroundColor:"#F4CB80",borderColor:"#F4CB80"},
-  durationText:{fontSize:16,fontWeight:"900",color:"#FFF8ED"},
-  durationUnit:{fontSize:9,color:"rgba(255,248,237,0.7)",marginTop:1},
-  beginButton:{backgroundColor:"#F4CB80",paddingVertical:14,paddingHorizontal:24,borderRadius:15,alignItems:"center",marginTop:16,flex:1},
-  beginButtonText:{color:"#251D42",fontWeight:"900",fontSize:14},
-  pauseButton:{backgroundColor:"rgba(255,255,255,0.15)",paddingVertical:14,paddingHorizontal:24,borderRadius:15,alignItems:"center",flex:1},
-  pauseText:{color:"#FFF8ED",fontWeight:"800"},
-  stopButton:{backgroundColor:"rgba(255,160,130,0.16)",paddingVertical:14,paddingHorizontal:20,borderRadius:15,alignItems:"center",flex:1},
-  stopText:{color:"#FFD7C8",fontWeight:"800"},
-  timerFootnote:{fontSize:10,color:"rgba(255,248,237,0.52)",textAlign:"center",lineHeight:16,marginTop:13},
-  historyRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderBottomWidth:StyleSheet.hairlineWidth,borderBottomColor:"#D8D0C5",gap:10},
-  historyIcon:{width:34,height:34,borderRadius:12,alignItems:"center",justifyContent:"center"},
-  historyTitle:{fontSize:13,fontWeight:"800"},
-  historySub:{fontSize:10,marginTop:3},
-  historyDuration:{fontSize:18,fontWeight:"900"},
-  ringsCard:{borderRadius:24,borderWidth:1,padding:19,marginBottom:14},
-  ringPair:{flexDirection:"row",justifyContent:"space-around",marginBottom:10},
-  activityPct:{fontSize:24,fontWeight:"800"},
-  activityLabel:{fontSize:11,fontWeight:"800",marginTop:2},
-  activityValue:{fontSize:10,marginTop:2},
-  chart:{height:170,flexDirection:"row",alignItems:"flex-end",justifyContent:"space-around",gap:6,paddingTop:12},
-  barColumn:{flex:1,height:155,alignItems:"center",justifyContent:"flex-end"},
-  barValue:{fontSize:8,marginBottom:5},
-  barTrack:{height:110,width:"72%",borderRadius:9,justifyContent:"flex-end",overflow:"hidden"},
-  barFill:{width:"100%",borderRadius:9},
-  barDay:{fontSize:9,marginTop:6},
-  bestValue:{fontSize:35,fontWeight:"900"},
-  noteInput:{minHeight:110,borderWidth:1,borderRadius:16,padding:13,textAlignVertical:"top",fontSize:15,lineHeight:25},
-  dayRow:{paddingVertical:11,borderBottomWidth:StyleSheet.hairlineWidth,flexDirection:"row",alignItems:"center"},
-  notePreview:{fontSize:11,marginTop:5,lineHeight:17},
-  settingLabel:{fontSize:13,fontWeight:"800",marginTop:12,marginBottom:8},
-  settingRow:{flexDirection:"row",alignItems:"center",justifyContent:"space-between"},
-  settingValue:{fontWeight:"900",fontSize:16},
-  chipsRow:{flexDirection:"row",flexWrap:"wrap",gap:8},
-  chip:{borderWidth:1,paddingHorizontal:15,paddingVertical:9,borderRadius:13},
-  settingToggle:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:13,borderBottomWidth:1},
-  togglePill:{paddingHorizontal:13,paddingVertical:6,borderRadius:12},
-  photoPreview:{width:"100%",height:180,resizeMode:"contain",borderRadius:16,marginVertical:8},
-  photoPlaceholder:{height:100,borderRadius:16,borderWidth:1,borderStyle:"dashed",alignItems:"center",justifyContent:"center",gap:5},
-  voiceIntro:{fontSize:11,fontWeight:"900",letterSpacing:.4},
-  voiceCardTop:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginBottom:8},
-  voiceType:{fontSize:10,fontWeight:"900",letterSpacing:.3},
-  voiceIndex:{fontSize:10},
-  voiceVerse:{fontFamily:"Tiro",fontSize:18,lineHeight:34,marginTop:4},
-  voiceMeaning:{fontSize:12,lineHeight:20,marginTop:10},
-  premanandPhotoCard:{width:205,borderRadius:18,borderWidth:1,padding:10},
-  premanandPhoto:{width:"100%",height:190,borderRadius:13,resizeMode:"cover",backgroundColor:"#2C294E"},
-  completionEyebrow:{fontSize:11,color:"#F5DCA8",letterSpacing:1.6,fontWeight:"800",marginTop:12},
-  completionTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",marginTop:12},
-  completionMantra:{fontFamily:"Tiro",fontSize:22,lineHeight:43,color:"#F8D89D",textAlign:"center",marginTop:24},
-  completionNote:{fontSize:12,lineHeight:21,color:"rgba(255,248,237,0.75)",textAlign:"center",marginTop:18},
-  celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
-  journeyLinks:{flexDirection:"row",gap:12,marginBottom:14},
-  journeyLink:{flex:1,flexDirection:"row",alignItems:"center",gap:10,padding:14,borderRadius:20,borderWidth:1},
-  journeyLinkTitle:{fontSize:15,fontWeight:"700"},
-  journeyLinkSub:{fontSize:12,marginTop:1},
-  modalHeader:{flexDirection:"row",alignItems:"center",paddingHorizontal:16,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth},
-  achIcon:{width:36,height:36,borderRadius:18,alignItems:"center",justifyContent:"center",marginRight:12},
-  achTrack:{height:6,borderRadius:3,overflow:"hidden"},
-  achFill:{height:6,borderRadius:3},
-  sessionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:StyleSheet.hairlineWidth},
-  sessionStart:{flexDirection:"row",alignItems:"center",alignSelf:"center",gap:7,marginTop:4,marginBottom:10,paddingVertical:9,paddingHorizontal:16,borderRadius:999,borderWidth:1},
-  sessionStartText:{fontSize:14,fontWeight:"700"},
-  sessionBar:{flexDirection:"row",alignItems:"center",gap:10,marginTop:4,marginBottom:10,paddingVertical:8,paddingHorizontal:14,borderRadius:18,borderWidth:1},
-  sessionDot:{width:10,height:10,borderRadius:5},
-  sessionClock:{fontSize:20,fontWeight:"700",fontVariant:["tabular-nums"]},
-  sessionSub:{fontSize:12,fontWeight:"600"},
-  sessionBtn:{width:40,height:40,borderRadius:20,borderWidth:1,alignItems:"center",justifyContent:"center"},
-  summaryGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",marginVertical:14,width:"100%"},
-  summaryCell:{width:"50%",alignItems:"center",paddingVertical:10},
-  summaryValue:{color:"#FFF8ED",fontSize:26,fontWeight:"700"},
-  summaryLabel:{color:"rgba(255,248,237,0.72)",fontSize:12,fontWeight:"600",marginTop:2},
-  celebrationCard:{width:"100%",maxWidth:360,borderRadius:28,padding:24,alignItems:"center",borderWidth:1,borderColor:"#EAC47C"},
-  celebrationLottie:{width:210,height:150,marginTop:-8,marginBottom:-10},
-  celebrationOm:{fontSize:25,color:GOLD,fontWeight:"900"},
-  celebrationEyebrow:{fontSize:10,color:"#F5DCA8",letterSpacing:1.1,marginTop:8},
-  celebrationTitle:{fontSize:25,color:"#FFF8ED",fontWeight:"900",marginTop:12},
-  celebrationNumber:{fontSize:42,color:GOLD,fontWeight:"900",marginTop:8},
-  celebrationBody:{fontSize:14,color:"#FFF8ED"},
-  celebrationMessage:{fontSize:13,lineHeight:23,textAlign:"center",color:"rgba(255,248,237,0.78)",marginTop:14},
-  celebrationButton:{marginTop:20,backgroundColor:"#F4CB80",borderRadius:15,paddingVertical:14,paddingHorizontal:22,width:"100%",alignItems:"center"},
-  celebrationButtonText:{color:"#251D42",fontWeight:"900",fontSize:14},
-  authGate:{flex:1,alignItems:"center",justifyContent:"center",padding:26},
-  authBrandMark:{width:78,height:78,borderRadius:26,borderWidth:1.5,borderColor:"#D9AD61",backgroundColor:"rgba(255,255,255,0.06)",alignItems:"center",justifyContent:"center",marginBottom:16},
-  authTitle:{fontSize:28,color:"#FFF7E9",fontWeight:"800"},
-  authSubtitle:{fontSize:9,color:"#E7C68E",letterSpacing:2.4,marginTop:5,marginBottom:28},
-  authCard:{width:"100%",maxWidth:400,borderRadius:24,padding:20,backgroundColor:"rgba(255,255,255,0.09)",borderWidth:1,borderColor:"rgba(246,200,121,0.28)"},
-  authWelcome:{fontSize:21,color:"#FFF7E9",fontWeight:"800",textAlign:"center"},
-  authCopy:{fontSize:13,lineHeight:23,color:"rgba(255,248,237,0.77)",textAlign:"center",marginTop:10},
-  googleSignInButton:{minHeight:54,marginTop:22,backgroundColor:"#FFF",borderRadius:14,flexDirection:"row",alignItems:"center",justifyContent:"center",gap:12,paddingHorizontal:16},
-  googleG:{width:28,height:28,borderRadius:14,backgroundColor:"#F4F6FA",alignItems:"center",justifyContent:"center"},
-  googleSignInText:{fontSize:15,fontWeight:"800",color:"#252A34"},
-  authSetupNotice:{marginTop:20,padding:14,borderRadius:14,backgroundColor:"rgba(244,203,128,0.12)",borderWidth:1,borderColor:"rgba(244,203,128,0.3)"},
-  authSetupTitle:{fontSize:15,fontWeight:"800",color:"#F4CB80",textAlign:"center"},
-  authError:{color:"#FFC1B8",fontSize:12,lineHeight:19,textAlign:"center",marginTop:14},
-  authFootnote:{color:"rgba(255,248,237,0.6)",fontSize:10,lineHeight:17,textAlign:"center",marginTop:18},
-  authFooter:{fontSize:13,color:"#E8C88E",marginTop:22},
-  accountHeader:{flexDirection:"row",alignItems:"center",gap:10},
-  accountAvatar:{width:42,height:42,borderRadius:15,alignItems:"center",justifyContent:"center"},
-  syncBadge:{paddingHorizontal:9,paddingVertical:6,borderRadius:10},
-  deleteAccountButton:{paddingVertical:12,alignItems:"center",borderTopWidth:1,borderTopColor:"#E9DCD5",marginTop:10},
-  deleteAccountText:{fontSize:12,fontWeight:"800",color:"#B44242"},
-  footerNote:{textAlign:"center",fontSize:12,marginVertical:10},
-  bottomNav:{flexDirection:"row",borderTopWidth:1,paddingHorizontal:7,paddingTop:7,paddingBottom:5},
-  heroPill:{paddingVertical:10,paddingHorizontal:16,borderRadius:999,borderWidth:1,borderColor:"rgba(255,248,237,0.35)",backgroundColor:"rgba(255,248,237,0.08)"},
-  navItem:{flex:1,alignItems:"center",justifyContent:"center",gap:3,minWidth:0},
-  navIconWrap:{width:40,height:30,borderRadius:11,alignItems:"center",justifyContent:"center"},
-  navSymbol:{fontSize:19},
-  pressed:{opacity:0.82,transform:[{scale:0.97}]},
-  heroActions:{flexDirection:"row",gap:8,marginTop:16},
-  heroAction2:{flex:1,alignItems:"center",justifyContent:"center",gap:4,paddingVertical:11,borderRadius:16,borderWidth:1,borderColor:"rgba(255,248,237,0.22)",backgroundColor:"rgba(255,248,237,0.07)"},
-  heroAction2Text:{color:"#FFF8ED",fontSize:12,fontWeight:"600"},
-  navLabel:{fontSize:11},
-});
