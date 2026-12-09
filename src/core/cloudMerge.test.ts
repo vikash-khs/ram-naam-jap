@@ -8,7 +8,7 @@ function sample(totalJap:number,todayJap:number):AppData{
     dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:true,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,meditationSound:true,
     days:{"2026-12-02":{date:"2026-12-02",jap:120,malas:1,note:"old local",milestones:[]}},
     sessions:[{id:"local-session",start:1,end:2,planned:1,minutes:1}],
-    photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[],reminderEnabled:false,reminderHour:5,reminderMinute:0,naam:"ram",customNaam:"",lastNaam:"ram",naamTotals:{},keepAwake:false,meditationTone:"temple_bell",malaTone:"off",beadSound:false,alarmRepeat:true,showStreak:true,streakReminder:true,meditateWithMala:true,chantSecToday:0,lastTapAt:0,weeklySummary:true,hapticStrength:"light",showVerse:true
+    photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[],reminderEnabled:false,reminderHour:5,reminderMinute:0,naam:"ram",customNaam:"",lastNaam:"ram",naamTotals:{},keepAwake:false,meditationTone:"temple_bell",malaTone:"off",beadSound:false,alarmRepeat:true,showStreak:true,streakReminder:true,meditateWithMala:true,chantSecToday:0,lastTapAt:0,weeklySummary:true,hapticStrength:"light",showVerse:true,japSession:null,japSessions:[]
   };
 }
 
@@ -44,5 +44,18 @@ describe("merge fixes", () => {
     const fresh = {...base("2026-12-09"), streak: 1, lastActive: "2026-12-09"};
     expect(mergeSadhanaData(stale, fresh).streak).toBe(1);
     expect(mergeSadhanaData(fresh, stale).streak).toBe(1);
+  });
+});
+
+describe("jap sessions across devices", () => {
+  it("keeps this phone's running session and joins finished sessions from both", () => {
+    const rec = (id: string, start: number) => ({id, start, end: start + 60_000, activeSec: 60, jap: 10, naam: "ram"});
+    const running = {id: "run", startedAt: 1, pausedAt: null, pausedMs: 0, jap: 3, naam: "ram"};
+    const local = {...base("2026-12-09"), japSession: null, japSessions: [rec("a", 10)]};
+    const cloud = {...base("2026-12-09"), japSession: running, japSessions: [rec("a", 10), rec("b", 20)]};
+    const merged = mergeSadhanaData(local, cloud);
+    expect(merged.japSession).toBeNull();
+    expect(merged.japSessions.map(r => r.id)).toEqual(["b", "a"]);
+    expect(mergeSadhanaData(cloud, local).japSession).toEqual(running);
   });
 });
