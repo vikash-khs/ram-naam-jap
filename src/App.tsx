@@ -28,6 +28,7 @@ import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker,
 import {t} from "./core/i18n";
 import {addJap, reachesGoal, removeJap} from "./core/japCount";
 import {prepareImport} from "./core/backupImport";
+import {monthSummary, monthTotals, personalRecords} from "./core/stats";
 import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from "./core/haptics";
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
@@ -692,7 +693,12 @@ function AppShell(){
   const pace=paceJapPerMin(data.todayJap,data.chantSecToday);
   const toGoalMin=minutesToGoal(data.dailyGoal*(data.malaSize||MALA)-data.todayJap,pace);
   const week=weekSummary(data.days,{key:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday},clock);
-  const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
+  const todayLive={key:data.todayKey,jap:data.todayJap,malas:data.malasToday};
+  const month=monthSummary(data.days,todayLive,clock,data.dailyGoal*(data.malaSize||MALA));
+  const months=monthTotals(data.days,todayLive,clock,6);
+  const records=personalRecords(data.days,todayLive,data.streak);
+  const fmtDay=(k:string)=>k?new Date(k+"T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{day:"numeric",month:"short",year:"numeric"}):"—";
+  const fmtMonth=(ym:string)=>ym?new Date(ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"long",year:"numeric"}):"—";
   const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string;sourceEn?:string;verseTypeEn?:string;meaningEn?:string}[];
   const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string;textEn?:string;labelEn?:string;topicEn?:string}[];
   const gallery=premanandPhotos as {id:string;title:string;caption:string;fileName:string;url:string;credit:string;license:string;page:string}[];
@@ -1067,6 +1073,25 @@ function AppShell(){
             </View>;
           })}</View>
         </Card>
+        <Card><SectionTitle title={L("इस महीने","This month")} sub={L(month.elapsed+" दिनों में","Over "+month.elapsed+" days so far")}/>
+          <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:12}}>
+            {[[L("जाप","Jap"),en(month.jap)],[L("माला","Malas"),en(month.malas)],[L("सक्रिय दिन","Active days"),month.active+"/"+month.elapsed],[L("औसत / दिन","Avg / day"),en(month.avgPerDay)]].map(([k,v])=><View key={k} style={{flex:1}}><Text style={[s.metricLabel,{color:c.muted}]}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{color:c.ink,fontSize:18,fontWeight:"800",marginTop:4}}>{v}</Text></View>)}
+          </View>
+          <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}><Text style={{color:c.ink,fontWeight:"700"}}>{L("लक्ष्य पूरा","Goal met")}</Text><Text style={{color:c.ink,fontWeight:"800"}}>{month.goalPct}%  <Text style={{color:c.muted,fontWeight:"500"}}>({month.goalDays}/{month.elapsed} {L("दिन","days")})</Text></Text></View>
+          <View accessibilityLabel={L("इस महीने लक्ष्य "+month.goalPct+"% दिनों में पूरा","Goal met on "+month.goalPct+"% of days this month")} style={{height:8,borderRadius:4,backgroundColor:c.soft,overflow:"hidden"}}><View style={{height:8,borderRadius:4,backgroundColor:c.gold,width:`${Math.max(month.goalPct?3:0,month.goalPct)}%` as `${number}%`}}/></View>
+          {month.lastMonth>0&&<Text style={[s.helperText,{color:c.muted,marginTop:10}]}>{L("पिछला महीना: "+en(month.lastMonth)+" जाप","Last month: "+en(month.lastMonth)+" jap")}</Text>}
+        </Card>
+        <Card><SectionTitle title={L("पिछले 6 महीने","Last 6 months")} sub={L("हर महीने का कुल जाप","Total jap each month")}/>
+          <View style={s.chart}>{months.map(m=>{
+            const max=Math.max(1,...months.map(x=>x.jap));
+            const label=new Date(m.ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"short"});
+            return <View key={m.ym} accessible accessibilityLabel={label+": "+en(m.jap)} style={s.barColumn}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[s.barValue,{color:c.muted}]}>{m.jap?(m.jap>=100000?(m.jap/100000).toFixed(1)+L("ला","L"):m.jap>=1000?Math.round(m.jap/1000)+"k":en(m.jap)):"·"}</Text>
+              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E69A4B","#F4CC7C"]} style={[s.barFill,{height:Math.max(m.jap?6:2,105*m.jap/max)}]}/></View>
+              <Text numberOfLines={1} style={[s.barDay,{color:c.muted}]}>{label}</Text>
+            </View>;
+          })}</View>
+        </Card>
         <View style={s.metricGrid}>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("वर्तमान क्रम","Current streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.streak)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("सबसे लंबा क्रम","Longest streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(Math.max(data.streak,longestStreak(data.days,data.todayKey,data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
@@ -1147,9 +1172,17 @@ function AppShell(){
             </>;
           })()}
         </Card>
-        <Card><SectionTitle title={L("आपका सर्वश्रेष्ठ दिन","Your best day")} sub={L("अब तक का सबसे अधिक जाप","Most jap in a single day so far")}/>
-          <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>{L("जाप","jap")}</Text></Text>
-          <Text style={[s.helperText,{color:c.muted}]}>{L("आपकी निरंतरता ही आपकी उपलब्धि है।","Your consistency is your achievement.")}</Text>
+        <Card><SectionTitle title={L("व्यक्तिगत रिकॉर्ड","Personal records")} sub={L("आपकी अब तक की सबसे अच्छी साधना","Your best practice so far")}/>
+          {records.activeDays===0?<Text style={[s.helperText,{color:c.muted}]}>{L("पहला जाप करते ही आपके रिकॉर्ड यहाँ दिखेंगे।","Your records appear here after your first jap.")}</Text>:
+          [[L("सर्वश्रेष्ठ दिन","Best day"),en(records.bestDay.jap)+L(" जाप"," jap"),fmtDay(records.bestDay.key)],
+           [L("सर्वश्रेष्ठ सप्ताह","Best week"),en(records.bestWeek.jap)+L(" जाप"," jap"),L("सप्ताह शुरू ","Week of ")+fmtDay(records.bestWeek.start)],
+           [L("सर्वश्रेष्ठ महीना","Best month"),en(records.bestMonth.jap)+L(" जाप"," jap"),fmtMonth(records.bestMonth.ym)],
+           [L("एक दिन में सबसे अधिक माला","Most malas in a day"),en(records.mostMalas.malas)+L(" माला"," malas"),fmtDay(records.mostMalas.key)],
+           [L("सबसे लंबा क्रम","Longest streak"),records.longestStreak+L(" दिन"," days"),L("कुल सक्रिय दिन: ","Active days in total: ")+records.activeDays]
+          ].map(([k,v,sub],idx)=><View key={k} style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:10,borderTopWidth:idx?1:0,borderColor:c.line}}>
+            <View style={{flex:1,paddingRight:8}}><Text style={{color:c.ink,fontWeight:"700"}}>{k}</Text><Text style={{color:c.muted,fontSize:12,marginTop:2}}>{sub}</Text></View>
+            <Text style={{color:c.ink,fontWeight:"800",fontSize:16}}>{v}</Text>
+          </View>)}
         </Card>
         <Pressable accessibilityRole="button" accessibilityLabel={L("अपनी साधना साझा करें","Share your sadhana")} onPress={()=>{void Share.share({message:L("🙏 राम राम! आज मैंने ","🙏 Ram Ram! Today I chanted ")+en(data.todayJap)+" "+info.title+L(" जप किया।\nकुल जाप: "," jap.\nTotal jap: ")+en(data.totalJap)+L("  ·  निरंतरता: ","  ·  Streak: ")+data.streak+L(" दिन\nजय श्री राम 🚩"," days\nJai Shri Ram 🚩")}).catch(()=>{});}} style={{alignSelf:"center",marginTop:4,marginBottom:12,paddingVertical:12,paddingHorizontal:28,borderRadius:999,backgroundColor:c.gold}}><Text style={{color:"#201B42",fontWeight:"800"}}><><Ionicons name="share-social" size={17} color="#201B42"/>{"  "+L("अपनी साधना साझा करें","Share your sadhana")}</></Text></Pressable>
       </>}
