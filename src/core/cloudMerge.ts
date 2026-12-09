@@ -1,5 +1,6 @@
 import type {AppData, DayRecord, Session} from "./storage";
 import {mergeNaamTotals} from "./naams";
+import {mergeJapSessions} from "./japSession";
 import {ledgerDays, mergeLedgers, newWriterId} from "./ledger";
 
 function mergeDay(local:DayRecord|undefined,cloud:DayRecord|undefined):DayRecord{
@@ -78,6 +79,9 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
     dohaIndex:Math.max(local.dohaIndex||0,cloud.dohaIndex||0),
     milestoneDates:[...new Set([...(local.milestoneDates||[]),...(cloud.milestoneDates||[])])],
     milestoneHistory:[...history.values()].sort((a,b)=>a.total-b.total),
-    naamTotals:counted.naamTotals
+    naamTotals:counted.naamTotals,
+    // A running jap session belongs to the phone it runs on.
+    japSession:local.japSession??null,
+    japSessions:mergeJapSessions(local.japSessions,cloud.japSessions)
   };
 }

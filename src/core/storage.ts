@@ -3,6 +3,7 @@ import {normalizeReminderTime} from "./calculations";
 import {isNaamId, cleanCustomNaam, normalizeNaamTotals} from "./naams";
 import {normalizeMeditationTone, normalizeMalaTone, type MeditationTone, type MalaTone} from "./tones";
 import {normalizeHapticStrength, type HapticStrength} from "./haptics";
+import {normalizeJapSessions, normalizeRunningJapSession, type JapSessionRecord, type RunningJapSession} from "./japSession";
 import {cleanBase, cleanEntries, cleanStamp, isWriterId, newWriterId, type LedgerBase, type LedgerEntry, type LedgerStamp} from "./ledger";
 export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[];sec?:number};
 export type Session = {id:string;start:number;end:number;planned:number;minutes:number};
@@ -19,6 +20,8 @@ export type AppData = {
   chantSecToday:number;lastTapAt:number;weeklySummary:boolean;
   hapticStrength:HapticStrength;showVerse:boolean;
   /** Per-install jap ledger used to merge devices without losing jap (see core/ledger.ts). Optional: older copies lack it. */
+  /** The jap session running on this phone (never taken from another phone's copy), and finished sessions. */
+  japSession:RunningJapSession|null;japSessions:JapSessionRecord[];
   ledger?:Record<string,LedgerEntry>;ledgerBase?:LedgerBase;ledgerStamp?:LedgerStamp|null;ledgerWriter?:string;
 };
 const KEY="ram-naam-jap-v1";
@@ -32,6 +35,7 @@ export const initialData=(date:string):AppData=>({
   showStreak:true,streakReminder:true,meditateWithMala:true,
   chantSecToday:0,lastTapAt:0,weeklySummary:true,
   hapticStrength:"light",showVerse:true,
+  japSession:null,japSessions:[],
   ledgerWriter:newWriterId()
 });
 export function normalizeData(value:unknown,fallback:AppData):AppData{
@@ -85,6 +89,8 @@ export function normalizeData(value:unknown,fallback:AppData):AppData{
     // Jap recorded before name selection existed was all Ram Naam.
     naamTotals:(()=>{const t=normalizeNaamTotals(raw.naamTotals);const total=number(raw.totalJap,0);return Object.keys(t).length===0&&total>0?{ram:total}:t;})(),
     reminderEnabled:typeof raw.reminderEnabled==="boolean"?raw.reminderEnabled:false,
+    japSession:normalizeRunningJapSession(raw.japSession),
+    japSessions:normalizeJapSessions(raw.japSessions),
     // Ledger fields are cleaned but never created here: a copy without a ledger must stay a "floor" when merged.
     ...(raw.ledger!==undefined?{ledger:cleanEntries(raw.ledger)}:{}),
     ...(raw.ledgerBase!==undefined?{ledgerBase:cleanBase(raw.ledgerBase)}:{}),

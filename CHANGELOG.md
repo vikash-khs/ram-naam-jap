@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New
+- **Jap sessions.** Tap ⏱ *Start jap session* on Home to time one sitting: a live clock and count, Pause/Resume
+  (chanting also resumes it), and Finish with a summary of jap, malas, time and pace. Sessions are saved, synced and
+  listed in Progress. A running session survives closing the app and stays on the phone it was started on.
+
 ### Fixed
 - **Two phones on one account now add up.** Jap chanted on two phones on the same day (or while one was offline)
   used to keep only the larger phone's count. Each install now keeps its own count per day and per name (a per-device

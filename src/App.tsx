@@ -34,6 +34,7 @@ import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary,
 import {updateJapWidget} from "./widget/taskHandler";
 import {getInstallId} from "./services/installId";
 import {settle, writerFor} from "./core/ledger";
+import {startJapSession, pauseJapSession, resumeJapSession, japSessionElapsedMs, countInJapSession, finishJapSession, summarizeJapSession, type JapSessionRecord} from "./core/japSession";
 import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
@@ -126,6 +127,7 @@ function AppShell(){
     setCelebrationKind(kind);setCelebration(value);
   };
   const [meditationCompleted,setMeditationCompleted]=useState(false);
+  const [japSummary,setJapSummary]=useState<JapSessionRecord|null>(null);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
   const [authReady,setAuthReady]=useState(false);
@@ -550,6 +552,21 @@ function AppShell(){
     }
   },[remainingMs,session]);
 
+  /** Jap added or undone on this phone also count in the running jap session; a tap resumes a paused one. */
+  const withSession=(before:AppData,after:AppData,resumeAt?:number):AppData=>{
+    const js=before.japSession;if(!js)return after;
+    const delta=after.totalJap-before.totalJap;
+    return {...after,japSession:countInJapSession(resumeAt?resumeJapSession(js,resumeAt):js,delta)};
+  };
+  const startJap=()=>{setData(d=>d.japSession?d:{...d,japSession:startJapSession(Date.now(),d.naam)});if(data.vibration)void Haptics.selectionAsync().catch(()=>{});};
+  const toggleJapPause=()=>setData(d=>!d.japSession?d:{...d,japSession:d.japSession.pausedAt?resumeJapSession(d.japSession,Date.now()):pauseJapSession(d.japSession,Date.now())});
+  const finishJap=()=>{
+    const js=data.japSession;if(!js)return;
+    const rec=finishJapSession(js,Date.now());
+    setData(d=>({...d,japSession:null,japSessions:rec?[rec,...d.japSessions.filter(x=>x.id!==rec.id)].slice(0,300):d.japSessions}));
+    if(rec)setJapSummary(rec);
+    if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
+  };
   const yesterdayKey=()=>{const p=new Date();p.setDate(p.getDate()-1);return dayKey(p);};
   const milestoneNote=(total:number)=>"🙏 "+en(total)+L(" कुल जाप पूर्ण — "," total jap completed — ")+dayKey(new Date());
   /** Log many jap at once (e.g. malas chanted on a physical mala), with a short Undo. */
@@ -558,12 +575,12 @@ function AppShell(){
   const addBulk=(count:number)=>{
     if(count<=0)return;
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+count);
-    setData(d=>addJap(d,count,yesterdayKey(),milestoneNote));
+    setData(d=>withSession(d,addJap(d,count,yesterdayKey(),milestoneNote)));
     setAddOpen(false);
     if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
     if(data.malaTone!=="off"&&data.beadIndex+count>=malaSize)playTone(data.malaTone);
     const addedNaam=data.naam;
-    showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(d=>removeJap(d,count,addedNaam,yesterdayKey())));
+    showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(d=>withSession(d,removeJap(d,count,addedNaam,yesterdayKey()))));
     const freshBulk=freshMilestone(crossed,lastMilestone.current);
     if(freshBulk){lastMilestone.current=freshBulk;celebrate("total",freshBulk);}
   };
@@ -574,7 +591,7 @@ function AppShell(){
     const malaCompletes=data.beadIndex===(data.malaSize||108)-1;
     const tapAt=Date.now();
     setData(d=>{
-      const next=addJap(d,1,yesterdayKey(),milestoneNote);
+      const next=withSession(d,addJap(d,1,yesterdayKey(),milestoneNote),tapAt);
       const t=addChantTime(d.lastTapAt,tapAt,d.chantSecToday);
       return {...next,chantSecToday:t.seconds,lastTapAt:t.lastTapAt};
     });
@@ -596,7 +613,7 @@ function AppShell(){
   };
   const undo=()=>{
     if(!data.todayJap)return;
-    setData(d=>removeJap(d,1,d.lastNaam||d.naam,yesterdayKey()));
+    setData(d=>withSession(d,removeJap(d,1,d.lastNaam||d.naam,yesterdayKey())));
     if(data.vibration)Haptics.selectionAsync();
   };
   const downloadMaharajGallery=async()=>{
@@ -776,6 +793,25 @@ function AppShell(){
             </Animated.View>
           </View>
   );
+  /** Jap session: start, live time and count, pause/resume, finish. */
+  const renderJapSessionBar=()=>{
+    const js=data.japSession;
+    if(!js)return <Pressable accessibilityRole="button" accessibilityLabel={L("जाप सत्र शुरू करें","Start a jap session")} accessibilityHint={L("इस बैठक का समय और जाप गिनें","Time and count this sitting")} onPress={startJap} style={({pressed})=>[s.sessionStart,{borderColor:th.line},pressed&&s.pressed]}>
+      <Ionicons name="stopwatch-outline" size={17} color={th.ink}/><Text style={[s.sessionStartText,{color:th.ink}]}>{L("जाप सत्र शुरू करें","Start jap session")}</Text>
+    </Pressable>;
+    const sec=Math.floor(japSessionElapsedMs(js,now)/1000);
+    const clock=Math.floor(sec/3600)>0?Math.floor(sec/3600)+":"+String(Math.floor(sec/60)%60).padStart(2,"0")+":"+String(sec%60).padStart(2,"0"):String(Math.floor(sec/60)).padStart(2,"0")+":"+String(sec%60).padStart(2,"0");
+    const paused=!!js.pausedAt;
+    return <View accessibilityLiveRegion="none" style={[s.sessionBar,{borderColor:th.line}]}>
+      <View style={[s.sessionDot,{backgroundColor:paused?th.soft:"#2EAD6B"}]}/>
+      <View style={{flex:1}}>
+        <Text style={[s.sessionClock,{color:th.ink}]} accessibilityLabel={L("सत्र का समय ","Session time ")+clock}>{clock}</Text>
+        <Text style={[s.sessionSub,{color:th.soft}]}>{paused?L("रुका हुआ · जप करने पर फिर चलेगा","Paused · chanting resumes it"):en(js.jap)+L(" जाप इस सत्र में"," jap this session")}</Text>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel={paused?L("सत्र फिर शुरू करें","Resume session"):L("सत्र रोकें","Pause session")} onPress={toggleJapPause} hitSlop={8} style={({pressed})=>[s.sessionBtn,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name={paused?"play":"pause"} size={18} color={th.ink}/></Pressable>
+      <Pressable accessibilityRole="button" accessibilityLabel={L("सत्र पूरा करें","Finish session")} onPress={finishJap} hitSlop={8} style={({pressed})=>[s.sessionBtn,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name="stop" size={18} color={th.ink}/></Pressable>
+    </View>;
+  };
   const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={({pressed})=>[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line},pressed&&s.pressed]}>
       <Text style={{color:active?"#FFF8ED":c.ink,fontSize:13,fontWeight:"700"}}>{label}</Text>
@@ -875,6 +911,8 @@ function AppShell(){
                       </View>
 
           {renderMala()}
+
+          {renderJapSessionBar()}
 
           <View style={[s.heroBottom,{borderColor:th.line}]}>
             <View><Text style={[s.heroMetric,{color:th.ink}]}>{en(data.malasToday)} {L("माला","malas")}</Text><Text style={[s.heroMetricSub,{color:th.soft}]}>{L("आज पूर्ण","done today")}</Text></View>
@@ -1151,6 +1189,15 @@ function AppShell(){
           </View>
           {!pace&&<Text style={[s.helperText,{color:c.muted,marginTop:10}]}>{L("एक मिनट जप करने के बाद आपकी गति दिखेगी।","Your pace appears after a minute of chanting.")}</Text>}
         </Card>
+        {data.japSessions.length>0&&<Card><SectionTitle title={L("जाप सत्र","Jap sessions")} sub={L("होम पर ⏱ से शुरू किए गए सत्र","Sessions started with ⏱ on Home")}/>
+          {data.japSessions.slice(0,5).map(r=>{const sum=summarizeJapSession(r,data.malaSize||108);const d=new Date(r.start);
+            return <View key={r.id} style={[s.sessionRow,{borderColor:c.line}]}>
+              <View style={{flex:1}}><Text style={{color:c.ink,fontSize:15,fontWeight:"700"}}>{en(sum.jap)} {L("जाप","jap")}{sum.malas>0?" · "+en(sum.malas)+L(" माला"," malas"):""}</Text>
+                <Text style={{color:c.muted,fontSize:12,marginTop:2}}>{d.toLocaleDateString(data.language==="hi"?"hi-IN":"en-IN",{day:"numeric",month:"short"})+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")+" · "+(r.naam==="custom"&&data.customNaam?data.customNaam:shortNaam(r.naam,data.language))}</Text></View>
+              <View style={{alignItems:"flex-end"}}><Text style={{color:c.ink,fontSize:14,fontWeight:"700"}}>{sum.activeSec>=60?formatDuration(sum.activeSec,data.language):sum.activeSec+L(" सेकंड"," sec")}</Text>
+                <Text style={{color:c.muted,fontSize:12,marginTop:2}}>{sum.perMin>0?sum.perMin+L(" जाप/मिनट"," jap/min"):""}</Text></View>
+            </View>;})}
+        </Card>}
         <Card><SectionTitle title={L("पिछले 35 दिन","Last 35 days")} sub={L("गहरा रंग = लक्ष्य के निकट या पूर्ण","Darker = closer to or reached your goal")}/>
           {(()=>{
             const goalJap=data.dailyGoal*(data.malaSize||108);
@@ -1407,6 +1454,20 @@ function AppShell(){
         </LinearGradient>
       </SafeAreaView>
     </Modal>
+    <Modal transparent visible={japSummary!==null} animationType="fade" onRequestClose={()=>setJapSummary(null)}>
+      <View style={s.celebrationBackdrop}>
+        <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
+          <Text style={s.completionEyebrow}>{L("जाप सत्र पूर्ण","Jap session complete")}</Text>
+          <Text style={s.completionTitle}>{japSummary?naamInfo(japSummary.naam,data.customNaam,data.language).title:""} 🙏</Text>
+          {japSummary&&(()=>{const sum=summarizeJapSession(japSummary,malaSize);return <View style={s.summaryGrid}>
+            {[[en(sum.jap),L("जाप","jap")],[en(sum.malas),L("माला","malas")],[sum.activeSec>=60?formatDuration(sum.activeSec,data.language):sum.activeSec+L(" सेकंड"," sec"),L("समय","time")],[sum.perMin>0?String(sum.perMin):"—",L("जाप प्रति मिनट","jap per min")]].map(([v,l])=>
+              <View key={l} style={s.summaryCell}><Text style={s.summaryValue}>{v}</Text><Text style={s.summaryLabel}>{l}</Text></View>)}
+          </View>;})()}
+          <Text style={s.completionNote}>{L("यह सत्र प्रगति में सहेजा गया है।","This session is saved in Progress.")}</Text>
+          <Pressable onPress={()=>setJapSummary(null)} style={s.celebrationButton}><Text style={s.celebrationButtonText}>{L("जय श्री राम","Jai Shri Ram")}</Text></Pressable>
+        </LinearGradient>
+      </View>
+    </Modal>
     <Modal transparent visible={meditationCompleted} animationType="fade" onRequestClose={()=>setMeditationCompleted(false)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
@@ -1583,6 +1644,18 @@ const s=StyleSheet.create({
   completionMantra:{fontFamily:"Tiro",fontSize:22,lineHeight:43,color:"#F8D89D",textAlign:"center",marginTop:24},
   completionNote:{fontSize:12,lineHeight:21,color:"rgba(255,248,237,0.75)",textAlign:"center",marginTop:18},
   celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
+  sessionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:StyleSheet.hairlineWidth},
+  sessionStart:{flexDirection:"row",alignItems:"center",alignSelf:"center",gap:7,marginTop:4,marginBottom:10,paddingVertical:9,paddingHorizontal:16,borderRadius:999,borderWidth:1},
+  sessionStartText:{fontSize:14,fontWeight:"700"},
+  sessionBar:{flexDirection:"row",alignItems:"center",gap:10,marginTop:4,marginBottom:10,paddingVertical:8,paddingHorizontal:14,borderRadius:18,borderWidth:1},
+  sessionDot:{width:10,height:10,borderRadius:5},
+  sessionClock:{fontSize:20,fontWeight:"700",fontVariant:["tabular-nums"]},
+  sessionSub:{fontSize:12,fontWeight:"600"},
+  sessionBtn:{width:40,height:40,borderRadius:20,borderWidth:1,alignItems:"center",justifyContent:"center"},
+  summaryGrid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"center",marginVertical:14,width:"100%"},
+  summaryCell:{width:"50%",alignItems:"center",paddingVertical:10},
+  summaryValue:{color:"#FFF8ED",fontSize:26,fontWeight:"700"},
+  summaryLabel:{color:"rgba(255,248,237,0.72)",fontSize:12,fontWeight:"600",marginTop:2},
   celebrationCard:{width:"100%",maxWidth:360,borderRadius:28,padding:24,alignItems:"center",borderWidth:1,borderColor:"#EAC47C"},
   celebrationLottie:{width:210,height:150,marginTop:-8,marginBottom:-10},
   celebrationOm:{fontSize:25,color:GOLD,fontWeight:"900"},
