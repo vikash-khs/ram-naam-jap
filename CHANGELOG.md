@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.8.0 — Sync you can trust, sessions, history (December 2026)
+
+Upgrading is safe: existing counts, history and settings are kept exactly. Install over 1.7.0 (same signing key) and
+sign in as before.
 
 ### New
 - **Jap sessions.** Tap ⏱ *Start jap session* on Home to time one sitting: a live clock and count, Pause/Resume
@@ -28,6 +31,10 @@
   app versions are only ever used as a "never lower than" floor, so mixing versions can't lose more than before.
 - 15 new tests cover migration, two-phone offline chanting, Undo across phones, old-version copies, backup re-import
   and 40 randomised two-phone sync histories.
+
+### Quality
+- Unit tests: 117 (from 87). End-to-end regression suite: 62 cases (from 56).
+- An ESLint rule blocks importing every icon font at once (it would add about 4 MB to the APK).
 
 ## 1.7.0 — Experience and quality (December 2026)
 

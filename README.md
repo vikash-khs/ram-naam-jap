@@ -7,8 +7,19 @@ An offline-first Hindi Ram Naam jap and meditation companion for Android, built 
 - A calm saffron, gold and deep-indigo interface with system/light/dark themes.
 - Interactive 108-bead mala, tactile feedback, undo, daily goal and streak tracking.
 - Source-referenced Ramcharitmanas verses and Premanand Ji Maharaj teaching summaries.
-- Meditation timers, progress history, daily notes and JSON backup/restore.
-- Local-first persistence with Google sign-in and account-scoped Firestore backup.
+- Meditation timers, jap sessions (timer with pause/resume and a summary), day-by-day history, achievements,
+  daily notes and JSON backup/restore.
+- Local-first persistence with Google sign-in and account-scoped Firestore backup. Several phones on one account
+  add up (per-device ledger).
+
+## Code layout
+
+- `src/App.tsx` — screens and app state.
+- `src/ui/` — design tokens (`theme.ts`), shared components (`components.tsx`) and styles (`styles.ts`).
+- `src/core/` — pure, unit-tested logic: counting (`japCount.ts`), sync ledger (`ledger.ts`), cloud merge
+  (`cloudMerge.ts`), storage and migrations (`storage.ts`), sessions, history, achievements, stats, pace, names, tones.
+- `src/services/` — Firebase, cloud sync and the install ID.
+- `src/widget/` — Android home-screen widget.
 
 ## Build an installable Android APK
 
