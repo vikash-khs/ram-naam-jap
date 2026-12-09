@@ -1,6 +1,6 @@
 import React from "react";
 import {Pressable, View} from "react-native";
-import {Ionicons} from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import {Text} from "../components/AppText";
 import {en} from "../core/calculations";
 import {s} from "./styles";
