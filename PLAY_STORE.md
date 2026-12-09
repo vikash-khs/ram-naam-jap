@@ -96,3 +96,22 @@ Google re-signs Play downloads with its own key, so Firebase must know that key'
 
 - The APK from the regular "Build Ram Naam Jap APK" workflow is signed differently from the Play version. Before installing from Play, uninstall the APK version; your jap is safe in your Google account and comes back after you sign in.
 - If the upload key is ever lost or leaked, request an upload key reset in Play Console → App signing.
+
+## Release notes for 1.8.0 (paste into "What's new", max 500 characters)
+
+```
+• Two phones on one Google account now add up — no jap is lost when both chant on the same day.
+• Jap sessions: time one sitting with pause/resume and see jap, malas, time and pace at the end.
+• History: every day's jap, malas, chanting time and notes, month by month.
+• Achievements: 25 milestones up to 1 crore jap, with the date you earned each.
+• Smoother screens and many small fixes.
+```
+
+Hindi:
+
+```
+• एक Google खाते पर दो फ़ोन का जाप अब जुड़ता है — एक ही दिन जप करने पर भी कोई जाप नहीं खोता।
+• जाप सत्र: एक बैठक का समय, रोकें/फिर शुरू करें, और अंत में जाप, माला, समय और गति।
+• इतिहास: हर दिन का जाप, माला, समय और नोट, महीने के अनुसार।
+• उपलब्धियाँ: 1 करोड़ जाप तक 25 पड़ाव, प्राप्त होने की तारीख के साथ।
+```
