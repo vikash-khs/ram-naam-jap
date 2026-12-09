@@ -12,6 +12,12 @@
   streaks, jap sessions) with the date each was first earned and progress toward the next ones. Computed from existing
   data, so nothing new is stored.
 
+### Architecture
+- Design tokens (`src/ui/theme.ts`: palettes, spacing, radius, type scale, touch size) with a theme context.
+- Shared components (`src/ui/components.tsx`: Card, SectionTitle, Button, Chip, Toggle, ActivityRing, ModalHeader)
+  and the style sheet (`src/ui/styles.ts`) moved out of `App.tsx` (about 330 lines smaller). These components were
+  previously re-created on every render, which also re-mounted their children; they are now stable.
+
 ### Fixed
 - **Two phones on one account now add up.** Jap chanted on two phones on the same day (or while one was offline)
   used to keep only the larger phone's count. Each install now keeps its own count per day and per name (a per-device
