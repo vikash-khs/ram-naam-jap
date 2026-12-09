@@ -1,6 +1,6 @@
-jest.mock("@react-native-async-storage/async-storage", () => ({__esModule: true, default: {getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn()}}));
 import {addJap, reachesGoal, removeJap} from "./japCount";
 import {initialData, type AppData} from "./storage";
+jest.mock("@react-native-async-storage/async-storage", () => ({__esModule: true, default: {getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn()}}));
 
 const base = (): AppData => ({...initialData("2026-12-08"), todayKey: "2026-12-08", lastActive: "2026-12-07", streak: 4, malaSize: 108, naam: "ram"});
 const note = (t: number) => "🙏 " + t;

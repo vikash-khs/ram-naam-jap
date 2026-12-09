@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {normalizeReminderTime} from "./calculations";
 import {isNaamId, cleanCustomNaam, normalizeNaamTotals} from "./naams";
 import {normalizeMeditationTone, normalizeMalaTone, type MeditationTone, type MalaTone} from "./tones";
+import {normalizeHapticStrength, type HapticStrength} from "./haptics";
 export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[];sec?:number};
 export type Session = {id:string;start:number;end:number;planned:number;minutes:number};
 export type AppData = {
@@ -15,6 +16,7 @@ export type AppData = {
   meditationTone:MeditationTone;malaTone:MalaTone;beadSound:boolean;alarmRepeat:boolean;
   showStreak:boolean;streakReminder:boolean;meditateWithMala:boolean;
   chantSecToday:number;lastTapAt:number;weeklySummary:boolean;
+  hapticStrength:HapticStrength;showVerse:boolean;
 };
 const KEY="ram-naam-jap-v1";
 const OWNER_KEY=KEY+"-owner-uid";
@@ -25,7 +27,8 @@ export const initialData=(date:string):AppData=>({
   naam:"ram",customNaam:"",lastNaam:"ram",naamTotals:{},keepAwake:false,
   meditationTone:"temple_bell",malaTone:"off",beadSound:false,alarmRepeat:true,
   showStreak:true,streakReminder:true,meditateWithMala:true,
-  chantSecToday:0,lastTapAt:0,weeklySummary:true
+  chantSecToday:0,lastTapAt:0,weeklySummary:true,
+  hapticStrength:"light",showVerse:true
 });
 export function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -43,7 +46,6 @@ export function normalizeData(value:unknown,fallback:AppData):AppData{
     dailyGoal:Math.max(1,number(raw.dailyGoal,fallback.dailyGoal)),
     dhyanGoal:Math.max(5,number(raw.dhyanGoal,fallback.dhyanGoal)),
     theme,
-    vibration:typeof raw.vibration==="boolean"?raw.vibration:fallback.vibration,
     language:raw.language==="en"||raw.language==="hi"?raw.language:fallback.language,
     onboardingComplete:typeof raw.onboardingComplete==="boolean"?raw.onboardingComplete:typeof raw.totalJap==="number",
     malaSize,
@@ -70,6 +72,9 @@ export function normalizeData(value:unknown,fallback:AppData):AppData{
     chantSecToday:typeof raw.chantSecToday==="number"&&Number.isFinite(raw.chantSecToday)?Math.max(0,raw.chantSecToday):0,
     lastTapAt:number(raw.lastTapAt,0),
     weeklySummary:typeof raw.weeklySummary==="boolean"?raw.weeklySummary:true,
+    showVerse:typeof raw.showVerse==="boolean"?raw.showVerse:true,
+    // Vibration on/off follows the haptic strength, so older code paths that read it stay consistent.
+    ...(()=>{const h=normalizeHapticStrength(raw.hapticStrength,raw.vibration);return {hapticStrength:h,vibration:h!=="off"};})(),
     naam:isNaamId(raw.naam)?raw.naam:"ram",
     customNaam:cleanCustomNaam(raw.customNaam),
     lastNaam:isNaamId(raw.lastNaam)?raw.lastNaam:"ram",

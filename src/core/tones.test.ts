@@ -1,6 +1,6 @@
-import {normalizeMeditationTone, normalizeMalaTone, toneChannelId, toneNotificationSound, toneLabel, TONES} from "./tones";
 import * as fs from "fs";
 import * as path from "path";
+import {normalizeMeditationTone, normalizeMalaTone, toneChannelId, toneNotificationSound, toneLabel, TONES} from "./tones";
 
 describe("tones", () => {
   it("migrates the old on/off completion switch", () => {

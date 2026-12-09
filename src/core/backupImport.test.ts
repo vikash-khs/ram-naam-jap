@@ -1,7 +1,7 @@
-jest.mock("@react-native-async-storage/async-storage", () => ({__esModule: true, default: {getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn()}}));
 import {prepareImport, InvalidBackupError, IMPORT_LIMITS} from "./backupImport";
 import {mergeSadhanaData} from "./cloudMerge";
 import {initialData} from "./storage";
+jest.mock("@react-native-async-storage/async-storage", () => ({__esModule: true, default: {getItem: jest.fn(), setItem: jest.fn(), removeItem: jest.fn()}}));
 
 const TODAY = "2026-12-09";
 

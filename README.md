@@ -165,3 +165,14 @@ On the Meditate tab, **Chant with mala** (default) opens a full-screen focus vie
 - Undo can't go below today's zero, restores the streak if today's only jap is undone, and Undo after "Add malas" removes only that addition.
 - A meditation that ended while the app was closed is recorded at its real end time and doesn't ring again; a running session survives Android closing the app.
 - Reminders are scheduled only after their notification channels exist.
+
+
+## Development checks
+
+Run everything CI runs before the Android build:
+
+```
+npm run verify   # type check + ESLint (no new warnings) + config validation + unit tests
+```
+
+`scripts/validate-config.js` fails fast on broken configuration (missing icons, sounds or plugins, mismatched versions or package ids, missing Firebase settings). See [CHANGELOG.md](CHANGELOG.md) for release notes.

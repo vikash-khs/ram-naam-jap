@@ -13,6 +13,7 @@ type Props = {
   malasToday: number;
   goalJap: number;
   vibration?: boolean;
+  hapticStyle?: "light" | "medium" | "strong";
   naamLabel?: string;
   language?: "hi" | "en";
   onTap: () => void;
@@ -40,7 +41,7 @@ const timeText = () => {
  * - Tap anywhere (or press a volume key while the phone is locked) to count.
  * - Brightens briefly after each count, then fades back to dim.
  */
-export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJap, vibration = true, naamLabel = "राम", language = "hi", onTap, onClose}: Props) {
+export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJap, vibration = true, hapticStyle = "light", naamLabel = "राम", language = "hi", onTap, onClose}: Props) {
   const [clock, setClock] = useState(timeText());
   const [offset, setOffset] = useState({x: 0, y: 0});
   const [lit, setLit] = useState(false);
@@ -53,6 +54,8 @@ export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJ
   const litTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const vibRef = useRef(vibration);
   vibRef.current = vibration;
+  const styleRef = useRef(hapticStyle);
+  styleRef.current = hapticStyle;
   const tapRef = useRef(onTap);
   tapRef.current = onTap;
 
@@ -66,7 +69,8 @@ export default function AlwaysOnJap({bead, malaSize, todayJap, malasToday, goalJ
 
   const count = () => {
     tapRef.current();
-    if (vibRef.current) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    const impact = {light: Haptics.ImpactFeedbackStyle.Light, medium: Haptics.ImpactFeedbackStyle.Medium, strong: Haptics.ImpactFeedbackStyle.Heavy}[styleRef.current];
+    if (vibRef.current) void Haptics.impactAsync(impact).catch(() => {});
     armIdle();
     setLit(true);
     if (litTimer.current) clearTimeout(litTimer.current);

@@ -7,11 +7,6 @@ import {LinearGradient} from "expo-linear-gradient";
 import {Text, TextInput} from "./components/AppText";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
-// Each weight is loaded from its own file: importing the package index would also bundle four unused italic fonts (~8 MB).
-const GoogleSans_400Regular=require("@expo-google-fonts/google-sans/400Regular/GoogleSans_400Regular.ttf");
-const GoogleSans_500Medium=require("@expo-google-fonts/google-sans/500Medium/GoogleSans_500Medium.ttf");
-const GoogleSans_600SemiBold=require("@expo-google-fonts/google-sans/600SemiBold/GoogleSans_600SemiBold.ttf");
-const GoogleSans_700Bold=require("@expo-google-fonts/google-sans/700Bold/GoogleSans_700Bold.ttf");
 import {playTone, stopTone, previewTone} from "./components/sounds";
 import {TONES, toneLabel, isToneId, type MeditationTone, type MalaTone} from "./core/tones";
 import LottieView from "lottie-react-native";
@@ -24,19 +19,20 @@ import {useFonts} from "expo-font";
 import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari-hindi";
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
-import {AppData, DayRecord, Session, initialData, loadData, saveData} from "./core/storage";
+import {AppData, DayRecord, Session, clearData, initialData, loadData, saveData} from "./core/storage";
 import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, nextStreakReminder, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
 import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
-import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
 import {addJap, reachesGoal, removeJap} from "./core/japCount";
 import {prepareImport} from "./core/backupImport";
+import {monthSummary, monthTotals, personalRecords} from "./core/stats";
+import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from "./core/haptics";
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
-import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
+import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
@@ -44,9 +40,13 @@ import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, c
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
+// Each weight is loaded from its own file: importing the package index would also bundle four unused italic fonts (~8 MB).
+const GoogleSans_400Regular=require("@expo-google-fonts/google-sans/400Regular/GoogleSans_400Regular.ttf");
+const GoogleSans_500Medium=require("@expo-google-fonts/google-sans/500Medium/GoogleSans_500Medium.ttf");
+const GoogleSans_600SemiBold=require("@expo-google-fonts/google-sans/600SemiBold/GoogleSans_600SemiBold.ttf");
+const GoogleSans_700Bold=require("@expo-google-fonts/google-sans/700Bold/GoogleSans_700Bold.ttf");
 
 const GOLD="#F6C879";
-const SAFFRON="#E87932";
 const durations=[12,24,36,48,60,120,240,360];
 type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number;startedAt?:number};
 const SESSION_KEY="ram-naam-running-session-v1";
@@ -543,6 +543,8 @@ function AppShell(){
   const yesterdayKey=()=>{const p=new Date();p.setDate(p.getDate()-1);return dayKey(p);};
   const milestoneNote=(total:number)=>"🙏 "+en(total)+L(" कुल जाप पूर्ण — "," total jap completed — ")+dayKey(new Date());
   /** Log many jap at once (e.g. malas chanted on a physical mala), with a short Undo. */
+  const lastMilestone=useRef(0);
+  const IMPACT={light:Haptics.ImpactFeedbackStyle.Light,medium:Haptics.ImpactFeedbackStyle.Medium,strong:Haptics.ImpactFeedbackStyle.Heavy} as const;
   const addBulk=(count:number)=>{
     if(count<=0)return;
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+count);
@@ -552,10 +554,13 @@ function AppShell(){
     if(data.malaTone!=="off"&&data.beadIndex+count>=malaSize)playTone(data.malaTone);
     const addedNaam=data.naam;
     showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(d=>removeJap(d,count,addedNaam,yesterdayKey())));
-    if(crossed.length)celebrate("total",crossed[crossed.length-1]);
+    const freshBulk=freshMilestone(crossed,lastMilestone.current);
+    if(freshBulk){lastMilestone.current=freshBulk;celebrate("total",freshBulk);}
   };
   const tap=()=>{
-    const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
+    const fresh=freshMilestone(milestoneCrossings(data.totalJap,data.totalJap+1),lastMilestone.current);
+    if(fresh)lastMilestone.current=fresh;
+    const crossed=fresh?[fresh]:[];
     const malaCompletes=data.beadIndex===(data.malaSize||108)-1;
     const tapAt=Date.now();
     setData(d=>{
@@ -571,8 +576,8 @@ function AppShell(){
       }else if(malaCompletes){
         // One continuous ~1.2 second Android vibration; no modal or extra haptic pulse.
         Vibration.vibrate(1200);
-      }else{
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }else if(data.hapticStrength!=="off"){
+        void Haptics.impactAsync(IMPACT[data.hapticStrength]).catch(()=>{});
       }
     }
     if(malaCompletes&&data.malaTone!=="off")playTone(data.malaTone);
@@ -688,7 +693,12 @@ function AppShell(){
   const pace=paceJapPerMin(data.todayJap,data.chantSecToday);
   const toGoalMin=minutesToGoal(data.dailyGoal*(data.malaSize||MALA)-data.todayJap,pace);
   const week=weekSummary(data.days,{key:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday},clock);
-  const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
+  const todayLive={key:data.todayKey,jap:data.todayJap,malas:data.malasToday};
+  const month=monthSummary(data.days,todayLive,clock,data.dailyGoal*(data.malaSize||MALA));
+  const months=monthTotals(data.days,todayLive,clock,6);
+  const records=personalRecords(data.days,todayLive,data.streak);
+  const fmtDay=(k:string)=>k?new Date(k+"T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{day:"numeric",month:"short",year:"numeric"}):"—";
+  const fmtMonth=(ym:string)=>ym?new Date(ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"long",year:"numeric"}):"—";
   const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string;sourceEn?:string;verseTypeEn?:string;meaningEn?:string}[];
   const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string;textEn?:string;labelEn?:string;topicEn?:string}[];
   const gallery=premanandPhotos as {id:string;title:string;caption:string;fileName:string;url:string;credit:string;license:string;page:string}[];
@@ -697,9 +707,9 @@ function AppShell(){
 
   const Card=({children,style}: {children:React.ReactNode;style?:any})=>
     <View style={[s.card,{backgroundColor:c.surface,borderColor:c.line},style]}>{children}</View>;
-  const SectionTitle=({children,sub}: {children:string;sub?:string})=>
+  const SectionTitle=({title,sub}: {title:string;sub?:string})=>
     <View style={{marginBottom:14}}>
-      <Text style={[s.sectionTitle,{color:c.ink}]}>{children}</Text>
+      <Text style={[s.sectionTitle,{color:c.ink}]}>{title}</Text>
       {!!sub&&<Text style={[s.sectionSub,{color:c.muted}]}>{sub}</Text>}
     </View>;
   const Button=({label,onPress,small=false,quiet=false}: {label:string;onPress:()=>void;small?:boolean;quiet?:boolean})=>
@@ -819,7 +829,7 @@ function AppShell(){
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
-    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} naamLabel={info.center} language={data.language} onTap={tap} onClose={()=>setAod(false)}/>}
+    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} hapticStyle={data.hapticStrength==="off"?"light":data.hapticStrength} naamLabel={info.center} language={data.language} onTap={tap} onClose={()=>setAod(false)}/>}
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
         <Pressable accessibilityRole="button" accessibilityLabel={L("नाम चुनें। अभी ","Choose a name. Currently ")+info.title+L(" चुना है"," selected")} accessibilityHint={L("दूसरा नाम या मंत्र चुनने के लिए खोलें","Open to choose another name or mantra")} onPress={()=>{setCustomDraft(data.customNaam);setNaamOpen(true);}} style={{flex:1,flexDirection:"row",alignItems:"center",gap:11}}>
@@ -890,6 +900,7 @@ function AppShell(){
 </>}
           </Card>
 
+          {data.showVerse&&<>
           <View style={s.sectionRow}>
             <View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("मन का एक विचार","A thought for the mind")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("राम जी का आज का दोहा","Today's verse on Ram Naam")}</Text></View>
             <Text style={{color:c.gold,fontSize:22}}>✺</Text>
@@ -901,6 +912,7 @@ function AppShell(){
             <Text style={[s.dohaSource,{color:c.muted}]}>{L(doha.source,doha.sourceEn||doha.source)}</Text>
             <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>{L("शब्दों को धीरे पढ़ें, भाव को महसूस करें","Read slowly, feel the meaning")}</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("अगला  →","Next  →")}</Text></Pressable></View>
           </LinearGradient>
+          </>}
         </>}
       </>}
 
@@ -908,7 +920,7 @@ function AppShell(){
 {([["journey",L("सफ़र","Journey")],["sankalp",L("एक करोड़ संकल्प","1 Crore Sankalp")]] as const).map(([k,label])=><Pressable key={k} accessibilityRole="tab" accessibilityState={{selected:progressView===k}} onPress={()=>setProgressView(k)} style={{flex:1,paddingVertical:10,borderRadius:999,alignItems:"center",backgroundColor:progressView===k?c.gold:"transparent"}}><Text style={{fontWeight:"800",color:progressView===k?"#201B42":c.muted}}>{label}</Text></Pressable>)}
 </View>}
 {tab==="प्रगति"&&progressView==="sankalp"&&<>
-        <SectionTitle children={L("एक करोड़ का संकल्प","The 1 Crore Sankalp")} sub={L("31 दिसंबर 2027 तक • हर नाम एक कदम","By 31 December 2027 • every name is a step")}/>
+        <SectionTitle title={L("एक करोड़ का संकल्प","The 1 Crore Sankalp")} sub={L("31 दिसंबर 2027 तक • हर नाम एक कदम","By 31 December 2027 • every name is a step")}/>
         <LinearGradient colors={dark?["#182341","#272755"]:["#24214D","#4A3C70"]} style={s.targetHero}>
           <Text style={s.targetEyebrow}>YOUR RAM NAAM JOURNEY</Text>
           <Text style={s.targetNumber}>{stats.percent.toFixed(2)}%</Text>
@@ -922,7 +934,7 @@ function AppShell(){
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("रोज़ ज़रूरी","Needed daily")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(stats.neededMalasPerDay)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("माला / दिन","malas / day")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("वर्तमान लक्ष्य","Current goal")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.dailyGoal)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("माला / दिन","malas / day")}</Text></Card>
         </View>
-        <Card><SectionTitle children={L("आपकी अनुमानित यात्रा","Your projected journey")} sub={L("वर्तमान दैनिक लक्ष्य जारी रखने पर","If you keep your current daily goal")}/>
+        <Card><SectionTitle title={L("आपकी अनुमानित यात्रा","Your projected journey")} sub={L("वर्तमान दैनिक लक्ष्य जारी रखने पर","If you keep your current daily goal")}/>
           <Text style={[s.projectionNumber,{color:c.ink}]}>{en(stats.projected)} <Text style={[s.goalOf,{color:c.muted}]}>{L("जाप","jap")}</Text></Text>
           <View style={[s.notice,{backgroundColor:stats.shortfall?(dark?"#482E32":"#FFF0E9"):(dark?"#203F38":"#EAF6EF")}]}>
             <Text style={{fontSize:18}}>{stats.shortfall?"↗":"✦"}</Text>
@@ -931,7 +943,7 @@ function AppShell(){
           <Text style={[s.helperText,{color:c.muted}]}>{L("यह अनुमान हर दिन आपके कुल जाप और शेष दिनों के आधार पर बदलता है।","This estimate updates every day based on your total jap and the days left.")}</Text>
         </Card>
         <Card>
-          <SectionTitle children={L("5,000 नाम के उत्सव","5,000-name celebrations")} sub={L("हर पड़ाव आपकी साधना की एक स्मृति है","Every milestone is a memory of your sadhana")}/>
+          <SectionTitle title={L("5,000 नाम के उत्सव","5,000-name celebrations")} sub={L("हर पड़ाव आपकी साधना की एक स्मृति है","Every milestone is a memory of your sadhana")}/>
           {(data.milestoneHistory||[]).length
             ?(data.milestoneHistory||[]).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
                 <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} {L("जाप पूरे","jap completed")}</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
@@ -942,7 +954,7 @@ function AppShell(){
       </>}
 
       {tab==="ध्यान"&&<>
-        <SectionTitle children={L("ध्यान में उतरें","Settle into meditation")} sub={L("श्वास को सहज रहने दें • मन को स्थिर होने दें","Let the breath be easy • let the mind be still")}/>
+        <SectionTitle title={L("ध्यान में उतरें","Settle into meditation")} sub={L("श्वास को सहज रहने दें • मन को स्थिर होने दें","Let the breath be easy • let the mind be still")}/>
         <LinearGradient colors={dark?["#171E3A","#262654","#402F55"]:["#29234E","#4B3B70","#795044"]} style={s.meditationHero}>
           <Text style={s.targetEyebrow}>{L("मौन भी एक साधना है","SILENCE IS A PRACTICE")}</Text>
           <Text style={s.meditationHeading}>{L("शांत हो जाएँ।","Be still.")}</Text>
@@ -970,12 +982,12 @@ function AppShell(){
           <Text style={s.timerFootnote}>{L("स्क्रीन लॉक होने पर भी समय की गणना जारी रहती है। समाप्ति पर फ़ोन सूचना और घंटी देगा।","The timer keeps running even when the screen is locked. When it ends, your phone shows a notification and plays your chosen tone.")}</Text>
         </LinearGradient>
         <Card><View style={s.sectionRow}><View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("आज का ध्यान","Today's meditation")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("आपके शांत पलों का लेखा","A record of your quiet moments")}</Text></View><Text style={{color:c.gold,fontSize:21}}>☾</Text></View><Text style={[s.goalValue,{color:c.ink}]}>{en(minutesToday)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dhyanGoal)} {L("मिनट","min")}</Text></Text><View style={[s.progressTrack,{backgroundColor:c.soft}]}><View style={[s.progressFill,{backgroundColor:"#7778D8",width:(Math.min(100,minutesToday/Math.max(1,data.dhyanGoal)*100)+"%") as `${number}%`}]}/></View><Text style={[s.helperText,{color:c.muted}]}>{data.sessions.length} {L("सत्र पूरे • शांत अभ्यास, बिना जल्दबाज़ी","sessions done • calm practice, no hurry")}</Text></Card>
-        <Card><SectionTitle children={L("आपके ध्यान सत्र","Your meditation sessions")} sub={L("अभ्यास का इतिहास","Practice history")}/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} {L("मिनट ध्यान","min meditation")}</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>{L("आपका पहला ध्यान सत्र यहाँ दिखाई देगा।","Your first meditation session will appear here.")}</Text>}</Card>
+        <Card><SectionTitle title={L("आपके ध्यान सत्र","Your meditation sessions")} sub={L("अभ्यास का इतिहास","Practice history")}/>{data.sessions.slice(0,10).length?data.sessions.slice(0,10).map(x=><View key={x.id} style={s.historyRow}><View style={[s.historyIcon,{backgroundColor:c.soft}]}><Text style={{color:c.gold}}>☾</Text></View><View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{x.minutes} {L("मिनट ध्यान","min meditation")}</Text><Text style={[s.historySub,{color:c.muted}]}>{new Date(x.start).toLocaleString("hi-IN")}</Text></View><Text style={[s.historyDuration,{color:c.gold}]}>✓</Text></View>):<Text style={[s.helperText,{color:c.muted}]}>{L("आपका पहला ध्यान सत्र यहाँ दिखाई देगा।","Your first meditation session will appear here.")}</Text>}</Card>
 
       </>}
 
       {tab==="वाणी"&&<>
-        <SectionTitle children={L("नाम की वाणी","Words on the Name")} sub={L("रामचरितमानस • संत-वचन • स्मरण","Ramcharitmanas • words of saints • remembrance")}/>
+        <SectionTitle title={L("नाम की वाणी","Words on the Name")} sub={L("रामचरितमानस • संत-वचन • स्मरण","Ramcharitmanas • words of saints • remembrance")}/>
         <View style={s.chipsRow}>
           <Chip label={L("रामचरितमानस","Ramcharitmanas")} active={voiceTab==="मानस"} onPress={()=>setVoiceTab("मानस")}/>
           <Chip label={L("प्रेमानंद जी महाराज","Premanand Ji Maharaj")} active={voiceTab==="महाराज जी"} onPress={()=>setVoiceTab("महाराज जी")}/>
@@ -1020,7 +1032,7 @@ function AppShell(){
           </Card>)}
         </>}
         <Card>
-          <SectionTitle children={L("प्रेमानंद जी महाराज के चित्र","Photos of Premanand Ji Maharaj")} sub={L("सार्वजनिक CC0 चित्र • Beenu2024","Public CC0 photos • Beenu2024")}/>
+          <SectionTitle title={L("प्रेमानंद जी महाराज के चित्र","Photos of Premanand Ji Maharaj")} sub={L("सार्वजनिक CC0 चित्र • Beenu2024","Public CC0 photos • Beenu2024")}/>
           <Text style={[s.helperText,{color:c.muted,marginTop:0}]}>{L("चित्र Wikimedia Commons पर CC0 1.0 के अंतर्गत उपलब्ध हैं। एक बार डाउनलोड करने के बाद इन्हें बिना इंटरनेट के देखा जा सकेगा।","The photos are on Wikimedia Commons under CC0 1.0. After downloading once, you can view them without internet.")}</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingVertical:10}}>
             {gallery.map(photo=><View key={photo.id} style={[s.premanandPhotoCard,{backgroundColor:c.surface2,borderColor:c.line}]}>
@@ -1037,7 +1049,7 @@ function AppShell(){
       </>}
 
       {tab==="प्रगति"&&progressView==="journey"&&<>
-        <SectionTitle children={L("आपकी साधना का सफ़र","Your sadhana journey")} sub={L("छोटे अभ्यास, गहरी शांति","Small practice, deep peace")}/>
+        <SectionTitle title={L("आपकी साधना का सफ़र","Your sadhana journey")} sub={L("छोटे अभ्यास, गहरी शांति","Small practice, deep peace")}/>
         <View style={[s.ringsCard,{backgroundColor:c.surface,borderColor:c.line}]}>
           <View style={s.ringPair}>
             <ActivityRing label={L("जप","Jap")} value={data.todayJap} goal={data.dailyGoal*malaSize} color={c.gold} unit={L("जाप","jap")}/>
@@ -1051,7 +1063,7 @@ function AppShell(){
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("इस सप्ताह","This week")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(this7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("पिछला सप्ताह","Last week")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(previous7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
         </View>
-        <Card><SectionTitle children={L("सात दिनों की लय","Your 7-day rhythm")} sub={L("हर बार लौटना ही अभ्यास है","Coming back each time is the practice")}/>
+        <Card><SectionTitle title={L("सात दिनों की लय","Your 7-day rhythm")} sub={L("हर बार लौटना ही अभ्यास है","Coming back each time is the practice")}/>
           <View style={s.chart}>{days.map(d=>{
             const max=Math.max(1,...days.map(x=>x.jap));
             return <View key={d.key} style={s.barColumn}>
@@ -1061,13 +1073,32 @@ function AppShell(){
             </View>;
           })}</View>
         </Card>
+        <Card><SectionTitle title={L("इस महीने","This month")} sub={L(month.elapsed+" दिनों में","Over "+month.elapsed+" days so far")}/>
+          <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:12}}>
+            {[[L("जाप","Jap"),en(month.jap)],[L("माला","Malas"),en(month.malas)],[L("सक्रिय दिन","Active days"),month.active+"/"+month.elapsed],[L("औसत / दिन","Avg / day"),en(month.avgPerDay)]].map(([k,v])=><View key={k} style={{flex:1}}><Text style={[s.metricLabel,{color:c.muted}]}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{color:c.ink,fontSize:18,fontWeight:"800",marginTop:4}}>{v}</Text></View>)}
+          </View>
+          <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}><Text style={{color:c.ink,fontWeight:"700"}}>{L("लक्ष्य पूरा","Goal met")}</Text><Text style={{color:c.ink,fontWeight:"800"}}>{month.goalPct}%  <Text style={{color:c.muted,fontWeight:"500"}}>({month.goalDays}/{month.elapsed} {L("दिन","days")})</Text></Text></View>
+          <View accessibilityLabel={L("इस महीने लक्ष्य "+month.goalPct+"% दिनों में पूरा","Goal met on "+month.goalPct+"% of days this month")} style={{height:8,borderRadius:4,backgroundColor:c.soft,overflow:"hidden"}}><View style={{height:8,borderRadius:4,backgroundColor:c.gold,width:`${Math.max(month.goalPct?3:0,month.goalPct)}%` as `${number}%`}}/></View>
+          {month.lastMonth>0&&<Text style={[s.helperText,{color:c.muted,marginTop:10}]}>{L("पिछला महीना: "+en(month.lastMonth)+" जाप","Last month: "+en(month.lastMonth)+" jap")}</Text>}
+        </Card>
+        <Card><SectionTitle title={L("पिछले 6 महीने","Last 6 months")} sub={L("हर महीने का कुल जाप","Total jap each month")}/>
+          <View style={s.chart}>{months.map(m=>{
+            const max=Math.max(1,...months.map(x=>x.jap));
+            const label=new Date(m.ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"short"});
+            return <View key={m.ym} accessible accessibilityLabel={label+": "+en(m.jap)} style={s.barColumn}>
+              <Text numberOfLines={1} adjustsFontSizeToFit style={[s.barValue,{color:c.muted}]}>{m.jap?(m.jap>=100000?(m.jap/100000).toFixed(1)+L("ला","L"):m.jap>=1000?Math.round(m.jap/1000)+"k":en(m.jap)):"·"}</Text>
+              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E69A4B","#F4CC7C"]} style={[s.barFill,{height:Math.max(m.jap?6:2,105*m.jap/max)}]}/></View>
+              <Text numberOfLines={1} style={[s.barDay,{color:c.muted}]}>{label}</Text>
+            </View>;
+          })}</View>
+        </Card>
         <View style={s.metricGrid}>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("वर्तमान क्रम","Current streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.streak)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("सबसे लंबा क्रम","Longest streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(Math.max(data.streak,longestStreak(data.days,data.todayKey,data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("औसत / सक्रिय दिन","Average / active day")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(averageActive(lastNDays(data.days,30,new Date(),data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("कुल जाप","Total jap")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.totalJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("नाम","names")}</Text></Card>
         </View>
-        <Card><SectionTitle children={L("बड़े दिन के बैज","Big day badges")} sub={L("एक ही दिन में 10K से 50K जाप","10K to 50K jap in a single day")}/>
+        <Card><SectionTitle title={L("बड़े दिन के बैज","Big day badges")} sub={L("एक ही दिन में 10K से 50K जाप","10K to 50K jap in a single day")}/>
           {(()=>{
             const counts=dayBadgeCounts(data.days,data.todayKey,data.todayJap);
             const next=nextDayBadge(data.todayJap);
@@ -1087,7 +1118,7 @@ function AppShell(){
             </>;
           })()}
         </Card>
-        {Object.keys(data.naamTotals||{}).length>0&&<Card><SectionTitle children={L("नाम अनुसार जाप","Jap by name")} sub={L("आपने किस नाम का कितना जप किया","How much you have chanted each name")}/>
+        {Object.keys(data.naamTotals||{}).length>0&&<Card><SectionTitle title={L("नाम अनुसार जाप","Jap by name")} sub={L("आपने किस नाम का कितना जप किया","How much you have chanted each name")}/>
           {(()=>{
             const entries=Object.entries(data.naamTotals).sort((a,b)=>b[1]-a[1]);
             const max=Math.max(1,entries[0][1]);
@@ -1100,7 +1131,7 @@ function AppShell(){
             });
           })()}
         </Card>}
-        <Card><SectionTitle children={L("जप का समय","Chanting time")} sub={L("केवल टैप करते समय गिना जाता है — विराम नहीं","Counted only while you tap — pauses are left out")}/>
+        <Card><SectionTitle title={L("जप का समय","Chanting time")} sub={L("केवल टैप करते समय गिना जाता है — विराम नहीं","Counted only while you tap — pauses are left out")}/>
           <View style={{flexDirection:"row",justifyContent:"space-between"}}>
             {[
               [L("आज","Today"),data.chantSecToday>=1?formatDuration(data.chantSecToday,data.language):"—"],
@@ -1110,7 +1141,7 @@ function AppShell(){
           </View>
           {!pace&&<Text style={[s.helperText,{color:c.muted,marginTop:10}]}>{L("एक मिनट जप करने के बाद आपकी गति दिखेगी।","Your pace appears after a minute of chanting.")}</Text>}
         </Card>
-        <Card><SectionTitle children={L("पिछले 35 दिन","Last 35 days")} sub={L("गहरा रंग = लक्ष्य के निकट या पूर्ण","Darker = closer to or reached your goal")}/>
+        <Card><SectionTitle title={L("पिछले 35 दिन","Last 35 days")} sub={L("गहरा रंग = लक्ष्य के निकट या पूर्ण","Darker = closer to or reached your goal")}/>
           {(()=>{
             const goalJap=data.dailyGoal*(data.malaSize||108);
             const cells=lastNDays(data.days,35,new Date(),data.todayJap);
@@ -1141,38 +1172,51 @@ function AppShell(){
             </>;
           })()}
         </Card>
-        <Card><SectionTitle children={L("आपका सर्वश्रेष्ठ दिन","Your best day")} sub={L("अब तक का सबसे अधिक जाप","Most jap in a single day so far")}/>
-          <Text style={[s.bestValue,{color:c.ink}]}>{en(bestDay)} <Text style={[s.goalOf,{color:c.muted}]}>{L("जाप","jap")}</Text></Text>
-          <Text style={[s.helperText,{color:c.muted}]}>{L("आपकी निरंतरता ही आपकी उपलब्धि है।","Your consistency is your achievement.")}</Text>
+        <Card><SectionTitle title={L("व्यक्तिगत रिकॉर्ड","Personal records")} sub={L("आपकी अब तक की सबसे अच्छी साधना","Your best practice so far")}/>
+          {records.activeDays===0?<Text style={[s.helperText,{color:c.muted}]}>{L("पहला जाप करते ही आपके रिकॉर्ड यहाँ दिखेंगे।","Your records appear here after your first jap.")}</Text>:
+          [[L("सर्वश्रेष्ठ दिन","Best day"),en(records.bestDay.jap)+L(" जाप"," jap"),fmtDay(records.bestDay.key)],
+           [L("सर्वश्रेष्ठ सप्ताह","Best week"),en(records.bestWeek.jap)+L(" जाप"," jap"),L("सप्ताह शुरू ","Week of ")+fmtDay(records.bestWeek.start)],
+           [L("सर्वश्रेष्ठ महीना","Best month"),en(records.bestMonth.jap)+L(" जाप"," jap"),fmtMonth(records.bestMonth.ym)],
+           [L("एक दिन में सबसे अधिक माला","Most malas in a day"),en(records.mostMalas.malas)+L(" माला"," malas"),fmtDay(records.mostMalas.key)],
+           [L("सबसे लंबा क्रम","Longest streak"),records.longestStreak+L(" दिन"," days"),L("कुल सक्रिय दिन: ","Active days in total: ")+records.activeDays]
+          ].map(([k,v,sub],idx)=><View key={k} style={{flexDirection:"row",justifyContent:"space-between",alignItems:"center",paddingVertical:10,borderTopWidth:idx?1:0,borderColor:c.line}}>
+            <View style={{flex:1,paddingRight:8}}><Text style={{color:c.ink,fontWeight:"700"}}>{k}</Text><Text style={{color:c.muted,fontSize:12,marginTop:2}}>{sub}</Text></View>
+            <Text style={{color:c.ink,fontWeight:"800",fontSize:16}}>{v}</Text>
+          </View>)}
         </Card>
         <Pressable accessibilityRole="button" accessibilityLabel={L("अपनी साधना साझा करें","Share your sadhana")} onPress={()=>{void Share.share({message:L("🙏 राम राम! आज मैंने ","🙏 Ram Ram! Today I chanted ")+en(data.todayJap)+" "+info.title+L(" जप किया।\nकुल जाप: "," jap.\nTotal jap: ")+en(data.totalJap)+L("  ·  निरंतरता: ","  ·  Streak: ")+data.streak+L(" दिन\nजय श्री राम 🚩"," days\nJai Shri Ram 🚩")}).catch(()=>{});}} style={{alignSelf:"center",marginTop:4,marginBottom:12,paddingVertical:12,paddingHorizontal:28,borderRadius:999,backgroundColor:c.gold}}><Text style={{color:"#201B42",fontWeight:"800"}}><><Ionicons name="share-social" size={17} color="#201B42"/>{"  "+L("अपनी साधना साझा करें","Share your sadhana")}</></Text></Pressable>
       </>}
 
       {tab==="अधिक"&&<>
-        <SectionTitle children={L("आपकी निजी साधना","Your personal sadhana")} sub={L("नोट्स • स्मृतियाँ • प्राथमिकताएँ","Notes • memories • preferences")}/>
-        <Card><SectionTitle children={L("आज का मनन","Today's reflection")} sub={L("अपने विचार लिखें — अपने लिए","Write your thoughts — for yourself")}/>
+        <SectionTitle title={L("आपकी निजी साधना","Your personal sadhana")} sub={L("नोट्स • स्मृतियाँ • प्राथमिकताएँ","Notes • memories • preferences")}/>
+        <Card><SectionTitle title={L("आज का मनन","Today's reflection")} sub={L("अपने विचार लिखें — अपने लिए","Write your thoughts — for yourself")}/>
           <TextInput accessibilityLabel={L("आज का मनन, निजी नोट","Today's reflection, private note")} multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
             placeholder={L("आज मन में क्या चल रहा है? किस बात के लिए कृतज्ञ हैं?","What is on your mind today? What are you grateful for?")} placeholderTextColor={c.muted}
             style={[s.noteInput,{color:c.ink,borderColor:c.line,backgroundColor:c.surface2}]}/>
           <Text accessibilityLiveRegion="polite" style={[s.helperText,{color:c.muted}]}>{L("आपके नोट अपने आप इसी फ़ोन में सेव होते हैं। यह निजी नोट आपके Google खाते के क्लाउड बैकअप में भी शामिल है।","Your notes save automatically on this phone. This private note is also included in your Google account's cloud backup.")}</Text>
         </Card>
-        <Card><SectionTitle children={L("पिछले सात दिन","Last seven days")} sub={L("आपकी साधना डायरी","Your sadhana diary")}/>
+        <Card><SectionTitle title={L("पिछले सात दिन","Last seven days")} sub={L("आपकी साधना डायरी","Your sadhana diary")}/>
           {days.slice().reverse().map(d=><View key={d.key} style={[s.dayRow,{borderBottomColor:c.line}]}>
             <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{d.key===data.todayKey?L("आज","Today"):d.key} · {en(d.malas)} {L("माला","malas")}</Text><Text style={[s.historySub,{color:c.muted}]}>{en(d.jap)} {L("जाप","jap")}</Text>{!!d.note&&<Text style={[s.notePreview,{color:c.muted}]} numberOfLines={2}>{d.note}</Text>}</View>
             <Text style={{color:c.gold,fontWeight:"800"}}>{d.jap>0?"✦":"—"}</Text>
           </View>)}
         </Card>
-        <Card><SectionTitle children={L("सेटिंग और अनुभव","Settings")} sub={L("अपने अभ्यास को अपनी तरह रखें","Keep your practice your way")}/>
+        <Card><SectionTitle title={L("सेटिंग और अनुभव","Settings")} sub={L("अपने अभ्यास को अपनी तरह रखें","Keep your practice your way")}/>
 <Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>{L("जप","Jap")}</Text>
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"malaSize")}</Text>
           <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n,malasToday:Math.floor(d.todayJap/n)}))}/>)}</View>
-          <Pressable accessibilityRole="switch" accessibilityLabel={L("स्पर्श कंपन","Vibration on tap")} accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("स्पर्श कंपन","Vibration on tap")}</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?L("चालू","ON"):L("बंद","OFF")}</Text></View></Pressable>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("हर जाप पर कंपन","Vibration on each jap")}</Text>
+          <View style={[s.chipsRow,{marginBottom:10}]}>{HAPTIC_STRENGTHS.map(h=><Chip key={h} label={hapticLabel(h,data.language)} active={data.hapticStrength===h} onPress={()=>{
+            setData(d=>({...d,hapticStrength:h,vibration:h!=="off"}));
+            if(h!=="off")void Haptics.impactAsync(IMPACT[h as Exclude<HapticStrength,"off">]).catch(()=>{});
+          }}/>)}</View>
 <Pressable accessibilityRole="switch" accessibilityLabel={L("जप करते समय स्क्रीन चालू रखें","Keep screen on while chanting")} accessibilityState={{checked:data.keepAwake}} onPress={()=>setData(d=>({...d,keepAwake:!d.keepAwake}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("जप करते समय स्क्रीन चालू रखें","Keep screen on while chanting")}</Text><Toggle on={data.keepAwake}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("हर जाप पर मनके की ध्वनि","Bead click on every jap")} accessibilityState={{checked:data.beadSound}} onPress={()=>{const on=!data.beadSound;setData(d=>({...d,beadSound:on}));if(on)playTone("bead_click");}} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("हर जाप पर मनके की ध्वनि","Bead click on every jap")}</Text><Toggle on={data.beadSound}/></Pressable>
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("माला पूर्ण होने पर ध्वनि","Sound when a mala completes")}</Text>
           <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("क्रम (स्ट्रीक) दिखाएँ","Show streak")} accessibilityState={{checked:data.showStreak}} onPress={()=>setData(d=>({...d,showStreak:!d.showStreak}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("क्रम (स्ट्रीक) दिखाएँ","Show streak")}</Text><Toggle on={data.showStreak}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")} accessibilityState={{checked:data.streakReminder}} onPress={()=>setData(d=>({...d,streakReminder:!d.streakReminder}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")}</Text><Toggle on={data.streakReminder}/></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")} accessibilityState={{checked:data.showVerse}} onPress={()=>setData(d=>({...d,showVerse:!d.showVerse}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")}</Text><Toggle on={data.showVerse}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")} accessibilityState={{checked:data.weeklySummary}} onPress={()=>setData(d=>({...d,weeklySummary:!d.weeklySummary}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")}</Text><Toggle on={data.weeklySummary}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("दैनिक जप स्मरण","Daily jap reminder")} accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("दैनिक जप स्मरण","Daily jap reminder")}</Text><Toggle on={data.reminderEnabled}/></Pressable>
           {data.reminderEnabled&&<View style={[s.settingToggle,{borderColor:c.line}]}>
@@ -1204,7 +1248,7 @@ function AppShell(){
           <View style={s.row}><View style={{flex:1}}><Button label={L("बैकअप सहेजें","Export backup")} onPress={exportData}/></View><View style={{flex:1}}><Button label={L("बैकअप लाएँ","Import backup")} quiet onPress={importData}/></View></View>
         </Card>
         <Card>
-          <SectionTitle children={L("आपका Google खाता","Your Google account")} sub={L("निजी जाप • सुरक्षित Cloud Backup","Private jap • secure cloud backup")}/>
+          <SectionTitle title={L("आपका Google खाता","Your Google account")} sub={L("निजी जाप • सुरक्षित Cloud Backup","Private jap • secure cloud backup")}/>
           <View style={s.accountHeader}>
             <View style={[s.accountAvatar,{backgroundColor:c.soft}]}><Text style={{fontSize:20,color:c.gold}}>G</Text></View>
             <View style={{flex:1}}>

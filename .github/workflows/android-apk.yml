@@ -45,6 +45,10 @@ jobs:
         run: npm test -- --watchAll=false
       - name: TypeScript type check
         run: npm run typecheck
+      - name: Lint (ESLint, no new warnings)
+        run: npm run lint
+      - name: Validate app configuration
+        run: npm run validate:config
       - name: Verify Firebase and Google OAuth configuration
         run: |
           test -f .env.production || { echo "::error::Missing .env.production"; exit 1; }

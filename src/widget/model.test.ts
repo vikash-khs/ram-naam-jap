@@ -1,4 +1,5 @@
 import {widgetModel, localDayKey, type WidgetSnapshot} from "./model";
+
 const snap: WidgetSnapshot = {todayKey: "2026-12-08", todayJap: 378, malasToday: 3, goalJap: 540, streak: 12, showStreak: true, naam: "राम नाम", language: "hi"};
 describe("widgetModel", () => {
   it("shows today's numbers", () => {
