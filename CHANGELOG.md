@@ -10,7 +10,7 @@
 ### Data safety
 - Existing counts are migrated without change: old totals become the starting base, and copies written by older
   app versions are only ever used as a "never lower than" floor, so mixing versions can't lose more than before.
-- 17 new tests cover migration, two-phone offline chanting, Undo across phones, old-version copies, backup re-import
+- 15 new tests cover migration, two-phone offline chanting, Undo across phones, old-version copies, backup re-import
   and 40 randomised two-phone sync histories.
 
 ## 1.7.0 — Experience and quality (December 2026)
