@@ -1,4 +1,5 @@
-import {dayKey,rollDay,milestoneCrossings,targetStats,CRORE} from "./calculations";
+import {dayKey, rollDay, milestoneCrossings, targetStats, CRORE, normalizeReminderTime, shiftReminderTime, formatClock, lastNDays, heatLevel, longestStreak, averageActive, clampGoal, malasRemaining, GOAL_PRESETS, dayBadgeCounts, newDayBadges, nextDayBadge, badgeLabel, nextStreakReminder} from "./calculations";
+
 describe("date rollover",()=>{
   it("moves to the next local calendar date",()=>expect(rollDay("2026-12-01",new Date(2026,11,2,0,1))).toBe("2026-12-02"));
   it("keeps the same local date",()=>expect(rollDay("2026-12-02",new Date(2026,11,2,23,59))).toBe("2026-12-02"));
@@ -13,7 +14,6 @@ describe("one crore target",()=>{
   it("caps progress at 100 percent",()=>expect(targetStats(CRORE+10,new Date(2026,11,2),100).percent).toBe(100));
 });
 
-import {normalizeReminderTime, shiftReminderTime, formatClock} from "./calculations";
 describe("reminder time helpers", () => {
   it("normalizes invalid values to safe defaults", () => {
     expect(normalizeReminderTime(NaN, "x")).toEqual({hour: 5, minute: 0});
@@ -29,7 +29,6 @@ describe("reminder time helpers", () => {
   });
 });
 
-import {lastNDays, heatLevel} from "./calculations";
 describe("heatmap helpers", () => {
   it("returns n days oldest first and uses live todayJap for today", () => {
     const now = new Date(2026, 11, 6);
@@ -45,7 +44,6 @@ describe("heatmap helpers", () => {
   });
 });
 
-import {longestStreak, averageActive} from "./calculations";
 describe("streak helpers", () => {
   it("finds the longest consecutive run including today", () => {
     const days = {"2026-12-01": {jap: 5}, "2026-12-02": {jap: 5}, "2026-12-03": {jap: 0}, "2026-12-04": {jap: 9}, "2026-12-05": {jap: 9}};
@@ -58,7 +56,6 @@ describe("streak helpers", () => {
   });
 });
 
-import {clampGoal, malasRemaining, GOAL_PRESETS} from "./calculations";
 describe("goal helpers", () => {
   it("clamps goals to 1..1000 so beginners can choose small goals", () => {
     expect(clampGoal(0)).toBe(1);
@@ -75,7 +72,6 @@ describe("goal helpers", () => {
   });
 });
 
-import {dayBadgeCounts, newDayBadges, nextDayBadge, badgeLabel, nextStreakReminder} from "./calculations";
 describe("big day badges", () => {
   it("counts days reaching each threshold, including today live", () => {
     const counts = dayBadgeCounts({"2026-12-01": {jap: 12000}, "2026-12-02": {jap: 31000}, "2026-12-08": {jap: 100}}, "2026-12-08", 52000);

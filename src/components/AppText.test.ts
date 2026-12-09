@@ -1,4 +1,5 @@
 import {familyFor, hasDevanagari} from "./AppText";
+
 describe("familyFor", () => {
   it("maps font weights to Google Sans files", () => {
     expect(familyFor(undefined)).toBe("GoogleSans_400Regular");

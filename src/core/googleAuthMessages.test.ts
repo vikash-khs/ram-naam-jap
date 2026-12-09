@@ -1,4 +1,4 @@
-import {googleAuthErrorMessage,googleAuthResponseMessage} from "./googleAuthMessages";
+import {googleAuthErrorMessage, googleAuthResponseMessage} from "./googleAuthMessages";
 
 describe("Google sign-in feedback",()=>{
   it("describes an explicitly closed picker as a cancellation",()=>{

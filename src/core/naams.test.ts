@@ -1,4 +1,4 @@
-import {naamInfo, cleanCustomNaam, centerFontSize, normalizeNaamTotals, mergeNaamTotals, bumpNaam, NAAMS, CUSTOM_MAX} from "./naams";
+import {naamInfo, cleanCustomNaam, centerFontSize, normalizeNaamTotals, mergeNaamTotals, bumpNaam, NAAMS, CUSTOM_MAX, naamTheme, shortNaam} from "./naams";
 
 describe("naams", () => {
   it("has unique ids and falls back to Ram for unknown values", () => {
@@ -41,7 +41,6 @@ describe("naams in English", () => {
   });
 });
 
-import {naamTheme} from "./naams";
 describe("naam themes", () => {
   it("uses bhagwa for Ram, pitambar yellow for Radha, default otherwise", () => {
     expect(naamTheme("ram").key).toBe("bhagwa");
@@ -53,7 +52,6 @@ describe("naam themes", () => {
   });
 });
 
-import {shortNaam} from "./naams";
 describe("shortNaam", () => {
   it("drops the trailing word for chips", () => {
     expect(shortNaam("ram", "hi")).toBe("राम");

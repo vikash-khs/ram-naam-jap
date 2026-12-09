@@ -1,5 +1,5 @@
-import {mergeSadhanaData} from "./cloudMerge";
 import type {AppData} from "./storage";
+import {mergeSadhanaData} from "./cloudMerge";
 
 function sample(totalJap:number,todayJap:number):AppData{
   return {
