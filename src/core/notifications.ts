@@ -88,3 +88,17 @@ export async function scheduleStreakReminder(at:Date,streak:number,language:"hi"
     trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:at,...(Platform.OS==="android"?{channelId:"jap-reminder"}:{})}
   });
 }
+
+const WEEKLY_ID="weekly-summary";
+export async function cancelWeeklySummary(){
+  await Notifications.cancelScheduledNotificationAsync(WEEKLY_ID).catch(()=>{});
+}
+/** Sunday-evening recap. The app re-schedules it as the week's numbers grow, so it carries the latest totals. */
+export async function scheduleWeeklySummary(at:Date,title:string,body:string){
+  await cancelWeeklySummary();
+  return Notifications.scheduleNotificationAsync({
+    identifier:WEEKLY_ID,
+    content:{title,body,sound:"default"},
+    trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:at,...(Platform.OS==="android"?{channelId:"jap-reminder"}:{})}
+  });
+}

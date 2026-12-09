@@ -5,6 +5,7 @@ import {
 } from "react-native";
 import {LinearGradient} from "expo-linear-gradient";
 import {Text, TextInput} from "./components/AppText";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {GoogleSans_400Regular, GoogleSans_500Medium, GoogleSans_600SemiBold, GoogleSans_700Bold} from "@expo-google-fonts/google-sans";
 import {playTone, stopTone, previewTone} from "./components/sounds";
@@ -27,13 +28,14 @@ import {googleAuthErrorMessage} from "./core/googleAuthMessages";
 import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
 import {clearData} from "./core/storage";
 import {t} from "./core/i18n";
-import {addJap, reachesGoal} from "./core/japCount";
+import {addJap, reachesGoal, removeJap} from "./core/japCount";
+import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
-import {NAAMS, naamInfo, naamTheme, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
+import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, bumpNaam, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder, setQuietMode} from "./core/notifications";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder, setQuietMode, scheduleWeeklySummary, cancelWeeklySummary} from "./core/notifications";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
@@ -41,7 +43,8 @@ import premanandPhotos from "./data/premanand-photos.json";
 const GOLD="#F6C879";
 const SAFFRON="#E87932";
 const durations=[12,24,36,48,60,120,240,360];
-type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number};
+type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number;startedAt?:number};
+const SESSION_KEY="ram-naam-running-session-v1";
 type Palette={
   bg:string;surface:string;surface2:string;ink:string;muted:string;line:string;
   gold:string;accent:string;soft:string;heroText:string;nav:string;
@@ -72,6 +75,7 @@ function AppShell(){
   const [naamOpen,setNaamOpen]=useState(false);
   const [addOpen,setAddOpen]=useState(false);
   const [goalEdit,setGoalEdit]=useState(false);
+  const [pickedDay,setPickedDay]=useState<string|null>(null);
   const [addDraft,setAddDraft]=useState("");
   const [toast,setToast]=useState<{text:string;undo?:()=>void}|null>(null);
   const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -86,6 +90,25 @@ function AppShell(){
   };
   const [customDraft,setCustomDraft]=useState("");
   const [session,setSession]=useState<Running|null>(null);
+  const loadedUidRef=useRef<string|null>(null);
+  const [notifReady,setNotifReady]=useState(false);
+  const lateCompletion=useRef(false);
+  const sessionRestored=useRef(false);
+  // A running meditation is saved, so it survives Android closing the app; on reopen it continues or completes.
+  useEffect(()=>{
+    if(!sessionRestored.current)return;
+    void (session?AsyncStorage.setItem(SESSION_KEY,JSON.stringify(session)):AsyncStorage.removeItem(SESSION_KEY)).catch(()=>{});
+  },[session]);
+  useEffect(()=>{
+    (async()=>{
+      try{
+        const raw=await AsyncStorage.getItem(SESSION_KEY);
+        const saved=raw?JSON.parse(raw) as Running:null;
+        if(saved&&typeof saved.start==="number"&&typeof saved.planned==="number")setSession(saved);
+      }catch{}
+      sessionRestored.current=true;
+    })();
+  },[]);
   const [now,setNow]=useState(Date.now());
   const [medChoice,setMedChoice]=useState(24);
   const [celebration,setCelebration]=useState<number|null>(null);
@@ -159,11 +182,14 @@ function AppShell(){
     void activateKeepAwakeAsync("jap-screen").catch(()=>{});
     return()=>{void Promise.resolve().then(()=>deactivateKeepAwake("jap-screen")).catch(()=>{});};
   },[data.keepAwake,tab,aod,ready]);
+  // Celebrations come only from chanting on this phone, never from loading saved data or merging the cloud copy.
+  const silentUntil=useRef(0);
+  const quietDataChange=()=>{silentUntil.current=Date.now()+2000;};
   const prevTodayJap=useRef<number|null>(null);
   useEffect(()=>{
     const before=prevTodayJap.current;
-    prevTodayJap.current=data.todayJap;
-    if(before===null||!ready)return;
+    prevTodayJap.current=ready?data.todayJap:null;
+    if(before===null||!ready||Date.now()<silentUntil.current)return;
     const earned=newDayBadges(before,data.todayJap);
     if(earned.length){
       if(data.vibration)Vibration.vibrate([0,200,100,200,100,400],false);
@@ -204,29 +230,46 @@ function AppShell(){
     void activateKeepAwakeAsync("meditation-focus").catch(()=>{});
     return()=>{void Promise.resolve().then(()=>deactivateKeepAwake("meditation-focus")).catch(()=>{});};
   },[focusOpen]);
+  useEffect(()=>{
+    if(!ready||!notifReady)return;
+    (async()=>{
+      try{
+        if(!data.weeklySummary){await cancelWeeklySummary();return;}
+        const at=nextWeeklySummary(new Date());
+        const w=weekSummary(data.days,{key:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday},new Date());
+        const title=L("इस सप्ताह की साधना 🙏","Your week of naam jap 🙏");
+        const time=w.sec>=60?" · "+formatDuration(w.sec,data.language):"";
+        const body=w.jap>0
+          ?L(w.jap.toLocaleString("en-IN")+" जाप · "+w.malas+" माला · 7 में से "+w.active+" दिन"+time,w.jap.toLocaleString("en-IN")+" jap · "+w.malas+" malas · "+w.active+" of 7 days"+time)
+          :L("कल नया सप्ताह शुरू होगा। एक माला से आरंभ करें।","A new week starts tomorrow. Begin with one mala.");
+        await scheduleWeeklySummary(at,title,body);
+      }catch{}
+    })();
+  },[ready,notifReady,data.weeklySummary,data.todayKey,Math.floor(data.todayJap/(data.malaSize||MALA)),data.language]);
   const prevStreak=useRef<number|null>(null);
   useEffect(()=>{
     const before=prevStreak.current;
-    prevStreak.current=data.streak;
-    if(before===null||!ready||!data.showStreak)return;
+    prevStreak.current=ready?data.streak:null;
+    if(before===null||!ready||!data.showStreak||Date.now()<silentUntil.current)return;
     if(data.streak>before&&(STREAK_MILESTONES as readonly number[]).includes(data.streak)){
       if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
       celebrate("streak",data.streak);
     }
-  },[data.streak]);
+  },[data.streak,ready]);
   useEffect(()=>{
-    if(!ready)return;
+    if(!ready||!notifReady)return;
     (async()=>{
       try{
         if(data.streakReminder)await scheduleStreakReminder(nextStreakReminder(new Date(),data.todayJap),data.streak,data.language);
         else await cancelStreakReminder();
       }catch{}
     })();
-  },[ready,data.streakReminder,data.todayJap>0,data.todayKey,data.language,data.streak]);
+  },[ready,notifReady,data.streakReminder,data.todayJap>0,data.todayKey,data.language,data.streak]);
   useEffect(()=>{setForegroundBellSound(data.meditationTone==="default");},[data.meditationTone]);
   useEffect(()=>{
     // App is open when meditation ends: ring the chosen tone in-app (looping until closed when "keep ringing" is on).
-    if(meditationCompleted&&data.meditationTone!=="default"&&data.meditationTone!=="vibrate")playTone(data.meditationTone,data.alarmRepeat);
+    // If it ended while the app was closed, the notification already rang: don't ring again on return.
+    if(meditationCompleted&&!lateCompletion.current&&data.meditationTone!=="default"&&data.meditationTone!=="vibrate")playTone(data.meditationTone,data.alarmRepeat);
     if(!meditationCompleted)stopTone();
   },[meditationCompleted]);
   const selectTab=(nextTab:string)=>{
@@ -248,17 +291,17 @@ function AppShell(){
 
   useEffect(()=>{(async()=>{
     const loaded=await loadData(initialData(dayKey(new Date())));
-    setData(loaded);setReady(true);await prepareNotifications();
+    setData(loaded);setReady(true);await prepareNotifications().catch(()=>{});setNotifReady(true);
   })()},[]);
   useEffect(()=>{
-    if(!ready)return;
+    if(!ready||!notifReady)return;
     (async()=>{
       try{
         if(data.reminderEnabled)await scheduleDailyReminder(data.reminderHour,data.reminderMinute,data.language,naamInfo(data.naam,data.customNaam,"hi").title,naamInfo(data.naam,data.customNaam,"en").title);
         else await cancelDailyReminder();
       }catch{}
     })();
-  },[ready,data.reminderEnabled,data.reminderHour,data.reminderMinute,data.language,info.title]);
+  },[ready,notifReady,data.reminderEnabled,data.reminderHour,data.reminderMinute,data.language,info.title]);
   useEffect(()=>{
     if(!auth){setAuthReady(true);return;}
     return onAuthStateChanged(auth,user=>{
@@ -332,16 +375,21 @@ function AppShell(){
   // First Google login claims the old unowned local history. Later logins load
   // only that UID's local copy, then merge it with the same UID's Firestore data.
   useEffect(()=>{
+    if(!authUser)loadedUidRef.current=null;
     if(!ready||!authReady||!authUser)return;
     let cancelled=false;
     const uid=authUser.uid;
-    setDataOwnerUid(null);
-    setCloudBaselineUid(null);
+    const firstLoad=loadedUidRef.current!==uid;
+    if(firstLoad){setDataOwnerUid(null);setCloudBaselineUid(null);}
     (async()=>{
-      const local=await loadData(initialData(dayKey(new Date())),uid);
-      if(cancelled)return;
-      setData(local);
-      setDataOwnerUid(uid);
+      if(firstLoad){
+        const local=await loadData(initialData(dayKey(new Date())),uid);
+        if(cancelled)return;
+        quietDataChange();
+        setData(local);
+        setDataOwnerUid(uid);
+        loadedUidRef.current=uid;
+      }
       if(!online){
         setSyncStatus("pending");
         setSyncNote(L("इंटरनेट मिलने पर आपका डेटा क्लाउड से मिलाया जाएगा।","Your data will be merged with the cloud when you are back online."));
@@ -350,12 +398,11 @@ function AppShell(){
       setSyncStatus("syncing");
       try{
         const cloud=await loadCloudData(uid);
-        const merged=cloud?mergeSadhanaData(local,cloud):local;
-        await saveData(merged,uid);
         if(cancelled)return;
-        setData(merged);
-        await syncCloudData(uid,authUser,merged);
-        if(cancelled)return;
+        // Merge into the current state so taps made while the cloud copy was loading are kept.
+        quietDataChange();
+        if(cloud)setData(d=>mergeSadhanaData(d,cloud));
+        // Marking the baseline lets the regular save effect write the merged copy to the cloud.
         setCloudBaselineUid(uid);
         setSyncStatus("synced");
         setSyncNote("");
@@ -401,7 +448,7 @@ function AppShell(){
     try{
       setSyncStatus("syncing");
       const cloud=await loadCloudData(authUser.uid);
-      if(cloud)setData(d=>mergeSadhanaData(d,cloud));
+      if(cloud){quietDataChange();setData(d=>mergeSadhanaData(d,cloud));}
       setSyncStatus("synced");
     }catch{setSyncStatus("pending");}
   };
@@ -421,10 +468,10 @@ function AppShell(){
     const key=dayKey(new Date());
     if(key!==data.todayKey){
       setData(d=>{
-        const old:DayRecord={date:d.todayKey,jap:d.todayJap,malas:d.malasToday,note:d.note,milestones:[]};
+        const old:DayRecord={date:d.todayKey,jap:d.todayJap,malas:d.malasToday,note:d.note,milestones:[],...(d.chantSecToday>0?{sec:Math.round(d.chantSecToday)}:{})};
         const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
         const streak=d.lastActive===dayKey(yesterday)?d.streak:0;
-        return {...d,todayKey:key,todayJap:0,malasToday:0,note:"",streak,days:{...d.days,[d.todayKey]:old}};
+        return {...d,todayKey:key,todayJap:0,malasToday:0,beadIndex:0,note:"",chantSecToday:0,streak,days:{...d.days,[d.todayKey]:old}};
       });
     }
   },[now,ready,data.todayKey]);
@@ -477,8 +524,10 @@ function AppShell(){
   const remainingMs=session?Math.max(0,session.planned*60000-elapsed):0;
   useEffect(()=>{
     if(session&&!session.pausedAt&&remainingMs===0){
-      const end=Date.now();
-      const done:Session={id:String(end),start:session.start,end,planned:session.planned,minutes:session.planned};
+      // The real end time, even if the app was in the background when the timer ran out.
+      const end=session.start+Math.max(0,session.planned*60000-session.elapsedBefore);
+      lateCompletion.current=Date.now()-end>5000;
+      const done:Session={id:String(end),start:session.startedAt??session.start,end,planned:session.planned,minutes:session.planned};
       setData(d=>({...d,sessions:[done,...d.sessions]}));
       if(data.vibration)Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setSession(null);
@@ -491,19 +540,24 @@ function AppShell(){
   /** Log many jap at once (e.g. malas chanted on a physical mala), with a short Undo. */
   const addBulk=(count:number)=>{
     if(count<=0)return;
-    const snapshot=data;
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+count);
     setData(d=>addJap(d,count,yesterdayKey(),milestoneNote));
     setAddOpen(false);
     if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
     if(data.malaTone!=="off"&&data.beadIndex+count>=malaSize)playTone(data.malaTone);
-    showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(snapshot));
+    const addedNaam=data.naam;
+    showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(d=>removeJap(d,count,addedNaam,yesterdayKey())));
     if(crossed.length)celebrate("total",crossed[crossed.length-1]);
   };
   const tap=()=>{
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
     const malaCompletes=data.beadIndex===(data.malaSize||108)-1;
-    setData(d=>addJap(d,1,yesterdayKey(),milestoneNote));
+    const tapAt=Date.now();
+    setData(d=>{
+      const next=addJap(d,1,yesterdayKey(),milestoneNote);
+      const t=addChantTime(d.lastTapAt,tapAt,d.chantSecToday);
+      return {...next,chantSecToday:t.seconds,lastTapAt:t.lastTapAt};
+    });
     if(data.vibration){
       if(crossed.length){
         // 1.3–1.5 sec celebration pattern for each 5,000-jap milestone.
@@ -521,13 +575,8 @@ function AppShell(){
     if(crossed.length)celebrate("total",crossed[crossed.length-1]);
   };
   const undo=()=>{
-    if(!data.totalJap)return;
-    setData(d=>{
-      const boundary=d.beadIndex===0;
-      return {...d,naamTotals:bumpNaam(d.naamTotals||{},d.lastNaam||d.naam,-1),totalJap:d.totalJap-1,todayJap:Math.max(0,d.todayJap-1),
-        beadIndex:boundary?(d.malaSize||MALA)-1:d.beadIndex-1,malasToday:boundary?Math.max(0,d.malasToday-1):d.malasToday,
-        dohaIndex:boundary?Math.max(0,d.dohaIndex-1):d.dohaIndex};
-    });
+    if(!data.todayJap)return;
+    setData(d=>removeJap(d,1,d.lastNaam||d.naam,yesterdayKey()));
     if(data.vibration)Haptics.selectionAsync();
   };
   const downloadMaharajGallery=async()=>{
@@ -566,7 +615,7 @@ function AppShell(){
   const startMeditation=async()=>{
     const start=Date.now();
     setMeditationCompleted(false);
-    setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0});
+    setSession({start,planned:medChoice,pausedAt:null,elapsedBefore:0,startedAt:start});
     await scheduleBell(start+medChoice*60000,data.meditationTone,data.language);
   };
   const pauseMeditation=async()=>{
@@ -587,7 +636,7 @@ function AppShell(){
   const stopMeditation=async()=>{
     if(!session)return;
     const end=Date.now(),mins=Math.floor(elapsed/60000);
-    setData(d=>({...d,sessions:[{id:String(end),start:session.start,end,planned:session.planned,minutes:mins},...d.sessions]}));
+    setData(d=>({...d,sessions:[{id:String(end),start:session.startedAt??session.start,end,planned:session.planned,minutes:mins},...d.sessions]}));
     await cancelBell();setSession(null);
   };
   const exportData=async()=>{
@@ -647,6 +696,9 @@ function AppShell(){
   const previous7=Object.entries(data.days).filter(([key])=>{
     const d=new Date(key+"T12:00:00");return d>=weekStart&&d<=previousWeekEnd;
   }).reduce((a,[,v])=>a+v.jap,0);
+  const pace=paceJapPerMin(data.todayJap,data.chantSecToday);
+  const toGoalMin=minutesToGoal(data.dailyGoal*(data.malaSize||MALA)-data.todayJap,pace);
+  const week=weekSummary(data.days,{key:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday},clock);
   const bestDay=Math.max(0,...Object.values(data.days).map(x=>x.jap),data.todayJap);
   const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string;sourceEn?:string;verseTypeEn?:string;meaningEn?:string}[];
   const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string;textEn?:string;labelEn?:string;topicEn?:string}[];
@@ -841,7 +893,7 @@ function AppShell(){
               <Pressable accessibilityRole="button" accessibilityLabel={L("दैनिक लक्ष्य बदलें","Change daily goal")} accessibilityState={{expanded:goalEdit}} hitSlop={8} onPress={()=>setGoalEdit(v=>!v)} style={({pressed})=>[s.goalIcon,{backgroundColor:goalEdit?c.gold:c.soft},pressed&&s.pressed]}><Ionicons name={goalEdit?"checkmark":"create-outline"} size={20} color={goalEdit?"#201B42":c.ink}/></Pressable>
             </View>
             <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
-<Text style={{color:c.muted,fontSize:13,marginTop:10,fontWeight:"600"}}>{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0?L("लक्ष्य में ","Goal: ")+en(malasRemaining(data.todayJap,data.dailyGoal,malaSize))+L(" माला शेष"," malas left"):L("🎉 आज का लक्ष्य पूर्ण — बहुत सुंदर 🙏","🎉 Today's goal complete — beautiful 🙏")}</Text>
+<Text style={{color:c.muted,fontSize:13,marginTop:10,fontWeight:"600"}}>{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0&&toGoalMin?L("आपकी गति से लगभग "+formatDuration(toGoalMin*60,"hi")+" में लक्ष्य  ·  ","About "+formatDuration(toGoalMin*60,"en")+" to your goal at your pace  ·  "):""}{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0?L("लक्ष्य में ","Goal: ")+en(malasRemaining(data.todayJap,data.dailyGoal,malaSize))+L(" माला शेष"," malas left"):L("🎉 आज का लक्ष्य पूर्ण — बहुत सुंदर 🙏","🎉 Today's goal complete — beautiful 🙏")}</Text>
 {goalEdit&&<>
 <Text style={[s.settingLabel,{color:c.ink,marginTop:14}]}>{L("रोज़ का लक्ष्य (माला)","Daily goal (malas)")}</Text>
 <View style={s.chipsRow}>{GOAL_PRESETS.map(n=><Chip key={n} label={String(n)} active={data.dailyGoal===n} onPress={()=>setGoal(n)}/>)}</View>
@@ -1059,6 +1111,16 @@ function AppShell(){
             });
           })()}
         </Card>}
+        <Card><SectionTitle children={L("जप का समय","Chanting time")} sub={L("केवल टैप करते समय गिना जाता है — विराम नहीं","Counted only while you tap — pauses are left out")}/>
+          <View style={{flexDirection:"row",justifyContent:"space-between"}}>
+            {[
+              [L("आज","Today"),data.chantSecToday>=1?formatDuration(data.chantSecToday,data.language):"—"],
+              [L("गति","Pace"),pace?pace+L(" जाप/मिनट"," jap/min"):"—"],
+              [L("इस सप्ताह","This week"),week.sec>=1?formatDuration(week.sec,data.language):"—"]
+            ].map(([k,v])=><View key={k} style={{flex:1}}><Text style={[s.metricLabel,{color:c.muted}]}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{color:c.ink,fontSize:18,fontWeight:"800",marginTop:4}}>{v}</Text></View>)}
+          </View>
+          {!pace&&<Text style={[s.helperText,{color:c.muted,marginTop:10}]}>{L("एक मिनट जप करने के बाद आपकी गति दिखेगी।","Your pace appears after a minute of chanting.")}</Text>}
+        </Card>
         <Card><SectionTitle children={L("पिछले 35 दिन","Last 35 days")} sub={L("गहरा रंग = लक्ष्य के निकट या पूर्ण","Darker = closer to or reached your goal")}/>
           {(()=>{
             const goalJap=data.dailyGoal*(data.malaSize||108);
@@ -1072,11 +1134,20 @@ function AppShell(){
                 {Array.from({length:cells[0].weekday}).map((_,i)=><View key={"pad"+i} style={{width:`${100/7}%` as `${number}%`,aspectRatio:1}}/>)}
                 {cells.map(cell=>{
                   const lvl=heatLevel(cell.jap,goalJap);
-                  return <View key={cell.key} style={{width:`${100/7}%` as `${number}%`,aspectRatio:1,padding:3}}>
-                    <View style={{flex:1,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",borderWidth:cell.key===cells[cells.length-1].key?1.5:0,borderColor:c.accent}}><View style={{flex:1,backgroundColor:c.gold,opacity:opacity[lvl]}}/></View>
-                    </View>;
+                  return <Pressable key={cell.key} accessibilityRole="button" accessibilityLabel={cell.key+": "+en(cell.jap)+L(" जाप"," jap")} onPress={()=>setPickedDay(p=>p===cell.key?null:cell.key)} style={{width:`${100/7}%` as `${number}%`,aspectRatio:1,padding:3}}>
+                    <View style={{flex:1,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",borderWidth:cell.key===pickedDay?2:cell.key===cells[cells.length-1].key?1.5:0,borderColor:cell.key===pickedDay?c.ink:c.accent}}><View style={{flex:1,backgroundColor:c.gold,opacity:opacity[lvl]}}/></View>
+                    </Pressable>;
                 })}
               </View>
+              {pickedDay&&(()=>{
+                const rec=pickedDay===data.todayKey?{jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday}:data.days[pickedDay];
+                const dt=new Date(pickedDay+"T12:00:00");
+                const label=dt.toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{weekday:"short",day:"numeric",month:"short"});
+                return <View style={{backgroundColor:c.soft,borderRadius:14,padding:12,marginTop:6,marginBottom:6}}>
+                  <Text style={{color:c.ink,fontWeight:"800"}}>{label}</Text>
+                  <Text style={{color:c.muted,marginTop:2}}>{rec&&rec.jap>0?en(rec.jap)+L(" जाप · "," jap · ")+en(rec.malas||0)+L(" माला"," malas")+((rec.sec||0)>=60?" · "+formatDuration(rec.sec||0,data.language):""):L("इस दिन जप नहीं हुआ","No jap on this day")}</Text>
+                </View>;
+              })()}
               <Text style={[s.helperText,{color:c.muted,marginTop:4}]}>{active} {L("दिन जप किया","days with jap")}  ·  {hit} {L("दिन लक्ष्य पूर्ण","days goal met")}</Text>
             </>;
           })()}
@@ -1113,6 +1184,7 @@ function AppShell(){
           <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("क्रम (स्ट्रीक) दिखाएँ","Show streak")} accessibilityState={{checked:data.showStreak}} onPress={()=>setData(d=>({...d,showStreak:!d.showStreak}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("क्रम (स्ट्रीक) दिखाएँ","Show streak")}</Text><Toggle on={data.showStreak}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")} accessibilityState={{checked:data.streakReminder}} onPress={()=>setData(d=>({...d,streakReminder:!d.streakReminder}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")}</Text><Toggle on={data.streakReminder}/></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")} accessibilityState={{checked:data.weeklySummary}} onPress={()=>setData(d=>({...d,weeklySummary:!d.weeklySummary}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")}</Text><Toggle on={data.weeklySummary}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("दैनिक जप स्मरण","Daily jap reminder")} accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("दैनिक जप स्मरण","Daily jap reminder")}</Text><Toggle on={data.reminderEnabled}/></Pressable>
           {data.reminderEnabled&&<View style={[s.settingToggle,{borderColor:c.line}]}>
             <Text style={{color:c.ink,fontWeight:"700"}}>{L("स्मरण समय","Reminder time")}</Text>
@@ -1278,7 +1350,9 @@ function AppShell(){
           <Text style={[s.authCopy,{marginBottom:18}]}>{t(data.language,"onboardingBody")}</Text>
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"language")}</Text>
           <View style={s.chipsRow}><Chip label="हिन्दी" active={data.language==="hi"} onPress={()=>setData(d=>({...d,language:"hi"}))}/><Chip label="English" active={data.language==="en"} onPress={()=>setData(d=>({...d,language:"en"}))}/></View>
-          <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"malaSize")}</Text>
+          <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{L("कौन सा नाम जपेंगे?","Which name will you chant?")}</Text>
+<View style={[s.chipsRow,{marginBottom:8}]}>{NAAMS.filter(n=>n.id!=="custom").map(n=><Chip key={n.id} label={shortNaam(n.id,data.language)} active={data.naam===n.id} onPress={()=>setData(d=>({...d,naam:n.id}))}/>)}</View>
+<Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"malaSize")}</Text>
           <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={data.malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n,malasToday:Math.floor(d.todayJap/n)}))}/>)}</View>
           <Text style={[s.settingLabel,{color:"#FFF8ED"}]}>{t(data.language,"dailyGoal")}</Text>
           <View style={[s.settingRow,{marginBottom:22}]}>

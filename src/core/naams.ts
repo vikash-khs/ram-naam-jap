@@ -137,3 +137,6 @@ export function naamTheme(id: unknown): NaamTheme {
   if (id === "radha" || id === "radhakrishna") return PITAMBAR;
   return DEFAULT_THEME;
 }
+
+/** Name without the trailing "नाम" / "Naam", for compact chips. */
+export const shortNaam = (id: unknown, language: "hi" | "en") => naamInfo(id, "", language).title.replace(/ (नाम|Naam)$/, "");

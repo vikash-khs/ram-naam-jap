@@ -36,3 +36,32 @@ export function addJap(d: AppData, count: number, yesterdayKey: string, mileston
 
 /** True when this addition takes today's count from below the goal to at or above it. */
 export const reachesGoal = (before: number, after: number, goalJap: number) => goalJap > 0 && before < goalJap && after >= goalJap;
+
+/**
+ * Take back `count` jap from today (Undo for a tap or a bulk add). Never goes below zero, and if today goes back to
+ * zero jap, the streak and last-active day return to what they were before today's first jap.
+ */
+export function removeJap(d: AppData, count: number, naamId: string, yesterdayKey: string): AppData {
+  const n = Math.min(Math.max(0, Math.floor(count)), d.todayJap);
+  if (n === 0) return d;
+  const size = d.malaSize || MALA;
+  const today = d.todayJap - n;
+  const malasLost = Math.floor(d.todayJap / size) - Math.floor(today / size);
+  let streak = d.streak, lastActive = d.lastActive;
+  if (today === 0 && d.lastActive === d.todayKey) {
+    const yesterdayHadJap = (d.days[yesterdayKey]?.jap || 0) > 0;
+    lastActive = yesterdayHadJap ? yesterdayKey : "";
+    streak = yesterdayHadJap ? Math.max(0, d.streak - 1) : 0;
+  }
+  return {
+    ...d,
+    totalJap: Math.max(0, d.totalJap - n),
+    todayJap: today,
+    beadIndex: today % size,
+    malasToday: Math.max(0, d.malasToday - malasLost),
+    dohaIndex: Math.max(0, d.dohaIndex - malasLost),
+    naamTotals: bumpNaam(d.naamTotals || {}, naamId, -n),
+    streak,
+    lastActive
+  };
+}

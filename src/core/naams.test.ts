@@ -52,3 +52,12 @@ describe("naam themes", () => {
     expect(naamTheme(undefined).key).toBe("default");
   });
 });
+
+import {shortNaam} from "./naams";
+describe("shortNaam", () => {
+  it("drops the trailing word for chips", () => {
+    expect(shortNaam("ram", "hi")).toBe("राम");
+    expect(shortNaam("ram", "en")).toBe("Ram");
+    expect(shortNaam("mahamantra", "en")).toBe("Hare Krishna Maha Mantra");
+  });
+});

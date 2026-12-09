@@ -2,7 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {normalizeReminderTime} from "./calculations";
 import {isNaamId, cleanCustomNaam, normalizeNaamTotals} from "./naams";
 import {normalizeMeditationTone, normalizeMalaTone, type MeditationTone, type MalaTone} from "./tones";
-export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[]};
+export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[];sec?:number};
 export type Session = {id:string;start:number;end:number;planned:number;minutes:number};
 export type AppData = {
   totalJap:number;todayKey:string;todayJap:number;beadIndex:number;malasToday:number;
@@ -14,6 +14,7 @@ export type AppData = {
   keepAwake:boolean;
   meditationTone:MeditationTone;malaTone:MalaTone;beadSound:boolean;alarmRepeat:boolean;
   showStreak:boolean;streakReminder:boolean;meditateWithMala:boolean;
+  chantSecToday:number;lastTapAt:number;weeklySummary:boolean;
 };
 const KEY="ram-naam-jap-v1";
 const OWNER_KEY=KEY+"-owner-uid";
@@ -23,7 +24,8 @@ export const initialData=(date:string):AppData=>({
   dailyGoal:100,dhyanGoal:60,theme:"system",vibration:true,note:"",language:"hi",onboardingComplete:false,malaSize:108,reduceMotion:false,distractionFree:false,highContrast:false,meditationSound:true,days:{},sessions:[],photo:null,maharajPhotoUris:{},dohaIndex:0,milestoneDates:[],milestoneHistory:[],reminderEnabled:false,reminderHour:5,reminderMinute:0,
   naam:"ram",customNaam:"",lastNaam:"ram",naamTotals:{},keepAwake:false,
   meditationTone:"temple_bell",malaTone:"off",beadSound:false,alarmRepeat:true,
-  showStreak:true,streakReminder:true,meditateWithMala:true
+  showStreak:true,streakReminder:true,meditateWithMala:true,
+  chantSecToday:0,lastTapAt:0,weeklySummary:true
 });
 function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -65,6 +67,9 @@ function normalizeData(value:unknown,fallback:AppData):AppData{
     showStreak:typeof raw.showStreak==="boolean"?raw.showStreak:true,
     streakReminder:typeof raw.streakReminder==="boolean"?raw.streakReminder:true,
     meditateWithMala:typeof raw.meditateWithMala==="boolean"?raw.meditateWithMala:true,
+    chantSecToday:typeof raw.chantSecToday==="number"&&Number.isFinite(raw.chantSecToday)?Math.max(0,raw.chantSecToday):0,
+    lastTapAt:number(raw.lastTapAt,0),
+    weeklySummary:typeof raw.weeklySummary==="boolean"?raw.weeklySummary:true,
     naam:isNaamId(raw.naam)?raw.naam:"ram",
     customNaam:cleanCustomNaam(raw.customNaam),
     lastNaam:isNaamId(raw.lastNaam)?raw.lastNaam:"ram",

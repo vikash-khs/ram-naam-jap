@@ -148,3 +148,20 @@ The jap card, mala centre and page tint follow the name being chanted: saffron *
 ## Chant with the meditation timer
 
 On the Meditate tab, **Chant with mala** (default) opens a full-screen focus view when the session starts: the countdown on top, the tappable mala below, and Pause / End at the bottom. Tabs are hidden for the session, the screen stays on, and the Back button asks before ending. **Timer only** keeps the classic timer.
+
+## Chanting time, pace and weekly summary
+
+- **Chanting time** counts only while you tap (gaps over 30 seconds are left out). Progress shows today's time, your pace in jap per minute and this week's time; the home goal card estimates how long is left to your goal at your pace.
+- **Tap any day** in the 35-day map to see that day's jap, malas and chanting time.
+- **Sunday 7:30 pm weekly summary** notification with the week's jap, malas, active days and time (Settings → Jap).
+- The first-launch screen now also asks which name you'll chant.
+
+## Reliability fixes (Dec 2026)
+
+- Celebrations and the goal notice no longer re-appear on every app launch or after a cloud sync.
+- Taps made while the cloud copy is loading are kept, and a network reconnect no longer reloads the account.
+- Syncing two phones on different days keeps the older phone's day in history; a stale device can no longer revive a broken streak.
+- The bead ring restarts each day with today's count.
+- Undo can't go below today's zero, restores the streak if today's only jap is undone, and Undo after "Add malas" removes only that addition.
+- A meditation that ended while the app was closed is recorded at its real end time and doesn't ring again; a running session survives Android closing the app.
+- Reminders are scheduled only after their notification channels exist.

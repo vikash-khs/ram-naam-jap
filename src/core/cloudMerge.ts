@@ -7,6 +7,7 @@ function mergeDay(local:DayRecord|undefined,cloud:DayRecord|undefined):DayRecord
     ...source,
     jap:Math.max(local?.jap||0,cloud?.jap||0),
     malas:Math.max(local?.malas||0,cloud?.malas||0),
+    ...((local?.sec||cloud?.sec)?{sec:Math.max(local?.sec||0,cloud?.sec||0)}:{}),
     note:local?.note||cloud?.note||"",
     milestones:[...new Set([...(local?.milestones||[]),...(cloud?.milestones||[])])].sort((a,b)=>a-b)
   };
@@ -17,6 +18,14 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
   const dayKeys=new Set([...Object.keys(local.days||{}),...Object.keys(cloud.days||{})]);
   const days:Record<string,DayRecord>={};
   for(const key of dayKeys)days[key]=mergeDay(local.days?.[key],cloud.days?.[key]);
+  // When the two copies are on different days, the older copy's live day must become history, not be dropped.
+  if(local.todayKey!==cloud.todayKey){
+    const older=local.todayKey<cloud.todayKey?local:cloud;
+    if((older.todayJap||0)>0){
+      const live:DayRecord={date:older.todayKey,jap:older.todayJap,malas:older.malasToday||0,note:older.note||"",milestones:[],...(older.chantSecToday>0?{sec:Math.round(older.chantSecToday)}:{})};
+      days[older.todayKey]=mergeDay(days[older.todayKey],live);
+    }
+  }
 
   const sessionMap=new Map<string,Session>();
   for(const session of [...(cloud.sessions||[]),...(local.sessions||[])])if(session?.id)sessionMap.set(session.id,session);
@@ -34,9 +43,11 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
     totalJap:Math.max(local.totalJap||0,cloud.totalJap||0),
     todayKey:preferred.todayKey,
     todayJap,
+    chantSecToday:local.todayKey===cloud.todayKey?Math.max(local.chantSecToday||0,cloud.chantSecToday||0):(preferred.chantSecToday||0),
     beadIndex:todayJap%malaSize,
     malasToday:Math.max(preferred.malasToday||0,Math.floor(todayJap/malaSize)),
-    streak:Math.max(local.streak||0,cloud.streak||0),
+    // The streak belongs to whichever copy chanted most recently; a stale device must not revive a broken streak.
+    streak:local.lastActive===cloud.lastActive?Math.max(local.streak||0,cloud.streak||0):(local.lastActive>cloud.lastActive?local.streak:cloud.streak)||0,
     lastActive:local.lastActive>cloud.lastActive?local.lastActive:cloud.lastActive,
     note:preferred.note||(local.todayKey===cloud.todayKey?(local.note||cloud.note):""),
     days,sessions,
