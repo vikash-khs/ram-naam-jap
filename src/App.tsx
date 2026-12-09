@@ -28,6 +28,7 @@ import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker,
 import {t} from "./core/i18n";
 import {addJap, reachesGoal, removeJap} from "./core/japCount";
 import {prepareImport} from "./core/backupImport";
+import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from "./core/haptics";
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
 import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
@@ -541,6 +542,8 @@ function AppShell(){
   const yesterdayKey=()=>{const p=new Date();p.setDate(p.getDate()-1);return dayKey(p);};
   const milestoneNote=(total:number)=>"🙏 "+en(total)+L(" कुल जाप पूर्ण — "," total jap completed — ")+dayKey(new Date());
   /** Log many jap at once (e.g. malas chanted on a physical mala), with a short Undo. */
+  const lastMilestone=useRef(0);
+  const IMPACT={light:Haptics.ImpactFeedbackStyle.Light,medium:Haptics.ImpactFeedbackStyle.Medium,strong:Haptics.ImpactFeedbackStyle.Heavy} as const;
   const addBulk=(count:number)=>{
     if(count<=0)return;
     const crossed=milestoneCrossings(data.totalJap,data.totalJap+count);
@@ -550,10 +553,13 @@ function AppShell(){
     if(data.malaTone!=="off"&&data.beadIndex+count>=malaSize)playTone(data.malaTone);
     const addedNaam=data.naam;
     showToast(L(en(count)+" जाप जोड़े गए 🙏","Added "+en(count)+" jap 🙏"),()=>setData(d=>removeJap(d,count,addedNaam,yesterdayKey())));
-    if(crossed.length)celebrate("total",crossed[crossed.length-1]);
+    const freshBulk=freshMilestone(crossed,lastMilestone.current);
+    if(freshBulk){lastMilestone.current=freshBulk;celebrate("total",freshBulk);}
   };
   const tap=()=>{
-    const crossed=milestoneCrossings(data.totalJap,data.totalJap+1);
+    const fresh=freshMilestone(milestoneCrossings(data.totalJap,data.totalJap+1),lastMilestone.current);
+    if(fresh)lastMilestone.current=fresh;
+    const crossed=fresh?[fresh]:[];
     const malaCompletes=data.beadIndex===(data.malaSize||108)-1;
     const tapAt=Date.now();
     setData(d=>{
@@ -569,8 +575,8 @@ function AppShell(){
       }else if(malaCompletes){
         // One continuous ~1.2 second Android vibration; no modal or extra haptic pulse.
         Vibration.vibrate(1200);
-      }else{
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      }else if(data.hapticStrength!=="off"){
+        void Haptics.impactAsync(IMPACT[data.hapticStrength]).catch(()=>{});
       }
     }
     if(malaCompletes&&data.malaTone!=="off")playTone(data.malaTone);
@@ -817,7 +823,7 @@ function AppShell(){
 
   return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
     <StatusBar style={dark?"light":"dark"}/>
-    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} naamLabel={info.center} language={data.language} onTap={tap} onClose={()=>setAod(false)}/>}
+    {aod&&<AlwaysOnJap bead={data.beadIndex} malaSize={malaSize} todayJap={data.todayJap} malasToday={data.malasToday} goalJap={data.dailyGoal*malaSize} vibration={data.vibration} hapticStyle={data.hapticStrength==="off"?"light":data.hapticStrength} naamLabel={info.center} language={data.language} onTap={tap} onClose={()=>setAod(false)}/>}
     <Animated.ScrollView style={{flex:1,opacity:screenMotion,transform:[{translateY:screenMotion.interpolate({inputRange:[0,1],outputRange:[12,0]})}]}} showsVerticalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:18,paddingTop:10,paddingBottom:24}}>
       <View style={s.topbar}>
         <Pressable accessibilityRole="button" accessibilityLabel={L("नाम चुनें। अभी ","Choose a name. Currently ")+info.title+L(" चुना है"," selected")} accessibilityHint={L("दूसरा नाम या मंत्र चुनने के लिए खोलें","Open to choose another name or mantra")} onPress={()=>{setCustomDraft(data.customNaam);setNaamOpen(true);}} style={{flex:1,flexDirection:"row",alignItems:"center",gap:11}}>
@@ -888,6 +894,7 @@ function AppShell(){
 </>}
           </Card>
 
+          {data.showVerse&&<>
           <View style={s.sectionRow}>
             <View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("मन का एक विचार","A thought for the mind")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("राम जी का आज का दोहा","Today's verse on Ram Naam")}</Text></View>
             <Text style={{color:c.gold,fontSize:22}}>✺</Text>
@@ -899,6 +906,7 @@ function AppShell(){
             <Text style={[s.dohaSource,{color:c.muted}]}>{L(doha.source,doha.sourceEn||doha.source)}</Text>
             <View style={s.dohaFooter}><Text style={[s.helperText,{color:c.muted}]}>{L("शब्दों को धीरे पढ़ें, भाव को महसूस करें","Read slowly, feel the meaning")}</Text><Pressable onPress={()=>setData(d=>({...d,dohaIndex:d.dohaIndex+1}))} style={s.nextDoha}><Text style={{color:c.ink,fontWeight:"700"}}>{L("अगला  →","Next  →")}</Text></Pressable></View>
           </LinearGradient>
+          </>}
         </>}
       </>}
 
@@ -1164,13 +1172,18 @@ function AppShell(){
 <Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>{L("जप","Jap")}</Text>
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"malaSize")}</Text>
           <View style={s.chipsRow}>{([27,54,108,216] as const).map(n=><Chip key={n} label={String(n)} active={malaSize===n} onPress={()=>setData(d=>({...d,malaSize:n,beadIndex:d.todayJap%n,malasToday:Math.floor(d.todayJap/n)}))}/>)}</View>
-          <Pressable accessibilityRole="switch" accessibilityLabel={L("स्पर्श कंपन","Vibration on tap")} accessibilityState={{checked:data.vibration}} onPress={()=>setData(d=>({...d,vibration:!d.vibration}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("स्पर्श कंपन","Vibration on tap")}</Text><View style={[s.togglePill,{backgroundColor:data.vibration?c.gold:c.soft}]}><Text style={{color:data.vibration?"#221B3A":c.muted,fontSize:12,fontWeight:"800"}}>{data.vibration?L("चालू","ON"):L("बंद","OFF")}</Text></View></Pressable>
+          <Text style={[s.settingLabel,{color:c.ink}]}>{L("हर जाप पर कंपन","Vibration on each jap")}</Text>
+          <View style={[s.chipsRow,{marginBottom:10}]}>{HAPTIC_STRENGTHS.map(h=><Chip key={h} label={hapticLabel(h,data.language)} active={data.hapticStrength===h} onPress={()=>{
+            setData(d=>({...d,hapticStrength:h,vibration:h!=="off"}));
+            if(h!=="off")void Haptics.impactAsync(IMPACT[h as Exclude<HapticStrength,"off">]).catch(()=>{});
+          }}/>)}</View>
 <Pressable accessibilityRole="switch" accessibilityLabel={L("जप करते समय स्क्रीन चालू रखें","Keep screen on while chanting")} accessibilityState={{checked:data.keepAwake}} onPress={()=>setData(d=>({...d,keepAwake:!d.keepAwake}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("जप करते समय स्क्रीन चालू रखें","Keep screen on while chanting")}</Text><Toggle on={data.keepAwake}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("हर जाप पर मनके की ध्वनि","Bead click on every jap")} accessibilityState={{checked:data.beadSound}} onPress={()=>{const on=!data.beadSound;setData(d=>({...d,beadSound:on}));if(on)playTone("bead_click");}} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("हर जाप पर मनके की ध्वनि","Bead click on every jap")}</Text><Toggle on={data.beadSound}/></Pressable>
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("माला पूर्ण होने पर ध्वनि","Sound when a mala completes")}</Text>
           <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("क्रम (स्ट्रीक) दिखाएँ","Show streak")} accessibilityState={{checked:data.showStreak}} onPress={()=>setData(d=>({...d,showStreak:!d.showStreak}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("क्रम (स्ट्रीक) दिखाएँ","Show streak")}</Text><Toggle on={data.showStreak}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")} accessibilityState={{checked:data.streakReminder}} onPress={()=>setData(d=>({...d,streakReminder:!d.streakReminder}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")}</Text><Toggle on={data.streakReminder}/></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")} accessibilityState={{checked:data.showVerse}} onPress={()=>setData(d=>({...d,showVerse:!d.showVerse}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")}</Text><Toggle on={data.showVerse}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")} accessibilityState={{checked:data.weeklySummary}} onPress={()=>setData(d=>({...d,weeklySummary:!d.weeklySummary}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")}</Text><Toggle on={data.weeklySummary}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("दैनिक जप स्मरण","Daily jap reminder")} accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("दैनिक जप स्मरण","Daily jap reminder")}</Text><Toggle on={data.reminderEnabled}/></Pressable>
           {data.reminderEnabled&&<View style={[s.settingToggle,{borderColor:c.line}]}>

@@ -88,3 +88,14 @@ describe("naam selection storage", () => {
     expect((await loadData(initialData("2026-12-06"))).naam).toBe("ram");
   });
 });
+
+describe("haptic strength migration", () => {
+  it("turns the old vibration switch into a strength and keeps them in step", async () => {
+    store.getItem.mockImplementation(async (key: string) => key === "ram-naam-jap-v1" ? JSON.stringify({totalJap: 10, vibration: false}) : null);
+    const off = await loadData(initialData("2026-12-10"));
+    expect([off.hapticStrength, off.vibration]).toEqual(["off", false]);
+    store.getItem.mockImplementation(async (key: string) => key === "ram-naam-jap-v1" ? JSON.stringify({totalJap: 10, vibration: true, hapticStrength: "strong"}) : null);
+    const strong = await loadData(initialData("2026-12-10"));
+    expect([strong.hapticStrength, strong.vibration, strong.showVerse]).toEqual(["strong", true, true]);
+  });
+});
