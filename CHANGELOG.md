@@ -6,6 +6,11 @@
 - **Jap sessions.** Tap ⏱ *Start jap session* on Home to time one sitting: a live clock and count, Pause/Resume
   (chanting also resumes it), and Finish with a summary of jap, malas, time and pace. Sessions are saved, synced and
   listed in Progress. A running session survives closing the app and stays on the phone it was started on.
+- **History.** Progress → *History* shows every day's jap, malas, chanting time, sessions and notes, grouped by
+  month, with a tick on days the goal was met.
+- **Achievements.** Progress → *Achievements*: 25 milestones (total jap up to 1 crore, big days, malas in a day,
+  streaks, jap sessions) with the date each was first earned and progress toward the next ones. Computed from existing
+  data, so nothing new is stored.
 
 ### Fixed
 - **Two phones on one account now add up.** Jap chanted on two phones on the same day (or while one was offline)

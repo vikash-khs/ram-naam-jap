@@ -34,6 +34,7 @@ import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary,
 import {updateJapWidget} from "./widget/taskHandler";
 import {getInstallId} from "./services/installId";
 import {settle, writerFor} from "./core/ledger";
+import {historyMonths, achievements, type Achievement} from "./core/history";
 import {startJapSession, pauseJapSession, resumeJapSession, japSessionElapsedMs, countInJapSession, finishJapSession, summarizeJapSession, type JapSessionRecord} from "./core/japSession";
 import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
@@ -128,6 +129,9 @@ function AppShell(){
   };
   const [meditationCompleted,setMeditationCompleted]=useState(false);
   const [japSummary,setJapSummary]=useState<JapSessionRecord|null>(null);
+  const [historyOpen,setHistoryOpen]=useState(false);
+  const [historyMonthsShown,setHistoryMonthsShown]=useState(3);
+  const [achievementsOpen,setAchievementsOpen]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
   const [photoBusy,setPhotoBusy]=useState(false);
   const [authReady,setAuthReady]=useState(false);
@@ -701,6 +705,8 @@ function AppShell(){
   const updateGoal=(delta:number)=>setData(d=>({...d,dailyGoal:clampGoal(d.dailyGoal+delta)}));
   const setGoal=(n:number)=>setData(d=>({...d,dailyGoal:clampGoal(n)}));
   const malaSize=data.malaSize||108;
+  const achievementList=useMemo(()=>achievements({totalJap:data.totalJap,todayKey:data.todayKey,todayJap:data.todayJap,malaSize,streak:data.streak,days:data.days,milestoneHistory:data.milestoneHistory,japSessions:data.japSessions}),[data.totalJap,data.todayKey,data.todayJap,malaSize,data.streak,data.days,data.milestoneHistory,data.japSessions]);
+  const earnedCount=achievementList.filter(a=>a.earned).length;
   const todayMalaValue=data.beadIndex===0&&data.todayJap>0?malaSize:data.beadIndex;
   const todayGoalPct=Math.min(100,data.todayJap/(data.dailyGoal*malaSize)*100);
   const clock=new Date(now);
@@ -811,6 +817,68 @@ function AppShell(){
       <Pressable accessibilityRole="button" accessibilityLabel={paused?L("सत्र फिर शुरू करें","Resume session"):L("सत्र रोकें","Pause session")} onPress={toggleJapPause} hitSlop={8} style={({pressed})=>[s.sessionBtn,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name={paused?"play":"pause"} size={18} color={th.ink}/></Pressable>
       <Pressable accessibilityRole="button" accessibilityLabel={L("सत्र पूरा करें","Finish session")} onPress={finishJap} hitSlop={8} style={({pressed})=>[s.sessionBtn,{borderColor:th.line},pressed&&s.pressed]}><Ionicons name="stop" size={18} color={th.ink}/></Pressable>
     </View>;
+  };
+  const locale=data.language==="hi"?"hi-IN":"en-IN";
+  const keyToDate=(k:string)=>new Date(Number(k.slice(0,4)),Number(k.slice(5,7))-1,Number(k.slice(8,10)||"1"));
+  const achievementTitle=(a:Achievement)=>a.group==="total"?L(en(a.target)+" कुल जाप",en(a.target)+" total jap")
+    :a.group==="day"?L(badgeLabel(a.target)+" जाप एक दिन में",badgeLabel(a.target)+" jap in a day")
+    :a.group==="malas"?L(a.target+" माला एक दिन में",a.target+" malas in a day")
+    :a.group==="streak"?L(a.target+" दिन का क्रम",a.target+"-day streak")
+    :a.target===1?L("पहला जाप सत्र","First jap session"):L(a.target+" जाप सत्र",a.target+" jap sessions");
+  const ACH_ICON={total:"infinite",day:"trophy",malas:"flower",streak:"flame",session:"stopwatch"} as const;
+  const ACH_GROUPS:[Achievement["group"],string][]=[["total",L("कुल जाप","Total jap")],["day",L("बड़े दिन","Big days")],["malas",L("एक दिन में माला","Malas in a day")],["streak",L("निरंतरता","Streaks")],["session",L("जाप सत्र","Jap sessions")]];
+  const ModalHeader=({title,onClose}:{title:string;onClose:()=>void})=>
+    <View style={[s.modalHeader,{borderColor:c.line}]}>
+      <Text accessibilityRole="header" style={[s.sectionTitle,{color:c.ink,flex:1}]}>{title}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={L("बंद करें","Close")} onPress={onClose} hitSlop={10} style={({pressed})=>[s.sessionBtn,{borderColor:c.line},pressed&&s.pressed]}><Ionicons name="close" size={20} color={c.ink}/></Pressable>
+    </View>;
+  const renderHistoryModal=()=>{
+    if(!historyOpen)return null;
+    const months=historyMonths(data.days,{date:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:Math.round(data.chantSecToday),note:data.note},data.japSessions);
+    return <Modal visible animationType="slide" onRequestClose={()=>setHistoryOpen(false)}>
+      <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
+        <ModalHeader title={L("साधना इतिहास","Sadhana history")} onClose={()=>setHistoryOpen(false)}/>
+        <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+          {months.length===0&&<Text style={[s.helperText,{color:c.muted,textAlign:"center",marginTop:40}]}>{L("जाप करने पर यहाँ हर दिन का हिसाब दिखेगा।","Each day's jap will appear here once you start chanting.")}</Text>}
+          {months.slice(0,historyMonthsShown).map(m=><Card key={m.key}>
+            <View style={[s.sectionRow,{marginBottom:6}]}>
+              <Text style={[s.sectionTitle,{color:c.ink,fontSize:18}]}>{keyToDate(m.key+"-01").toLocaleDateString(locale,{month:"long",year:"numeric"})}</Text>
+              <Text style={{color:c.muted,fontSize:12,fontWeight:"700"}}>{en(m.jap)+L(" जाप · "," jap · ")+m.activeDays+L(" दिन"," days")}</Text>
+            </View>
+            {m.days.map(d=><View key={d.date} accessible accessibilityLabel={keyToDate(d.date).toLocaleDateString(locale,{weekday:"long",day:"numeric",month:"long"})+": "+en(d.jap)+L(" जाप"," jap")+(d.note?". "+d.note:"")} style={[s.sessionRow,{borderColor:c.line}]}>
+              <View style={{width:54}}><Text style={{color:c.ink,fontSize:18,fontWeight:"700"}}>{Number(d.date.slice(8,10))}</Text><Text style={{color:c.muted,fontSize:11,fontWeight:"600"}}>{keyToDate(d.date).toLocaleDateString(locale,{weekday:"short"})}{d.date===data.todayKey?L(" · आज"," · today"):""}</Text></View>
+              <View style={{flex:1}}>
+                <Text style={{color:c.ink,fontSize:15,fontWeight:"700"}}>{en(d.jap)} {L("जाप","jap")}{d.malas>0?<Text style={{color:c.muted,fontWeight:"600"}}>{"  ·  "+en(d.malas)+L(" माला"," malas")}</Text>:null}</Text>
+                <Text numberOfLines={1} style={{color:c.muted,fontSize:12,marginTop:2}}>{[d.sec>=60?formatDuration(d.sec,data.language):"",d.sessions>0?d.sessions+L(" सत्र"," sessions"):"",d.note?"✎ "+d.note:""].filter(Boolean).join("  ·  ")||" "}</Text>
+              </View>
+              {d.jap>=data.dailyGoal*malaSize&&<Ionicons name="checkmark-circle" size={20} color={c.gold} accessibilityLabel={L("लक्ष्य पूर्ण","Goal met")}/>}
+            </View>)}
+          </Card>)}
+          {months.length>historyMonthsShown&&<Pressable accessibilityRole="button" onPress={()=>setHistoryMonthsShown(n=>n+6)} style={({pressed})=>[s.sessionStart,{borderColor:c.line},pressed&&s.pressed]}><Text style={[s.sessionStartText,{color:c.ink}]}>{L("पहले के महीने देखें","Show earlier months")}</Text></Pressable>}
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>;
+  };
+  const renderAchievementsModal=()=>{
+    if(!achievementsOpen)return null;
+    return <Modal visible animationType="slide" onRequestClose={()=>setAchievementsOpen(false)}>
+      <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:c.bg}}>
+        <ModalHeader title={L("उपलब्धियाँ","Achievements")} onClose={()=>setAchievementsOpen(false)}/>
+        <ScrollView contentContainerStyle={{padding:16,paddingBottom:40}}>
+          <Text style={[s.helperText,{color:c.muted,marginBottom:12}]}>{earnedCount+" / "+achievementList.length+L(" प्राप्त — हर पड़ाव प्रभु-स्मरण का उत्सव है।"," earned — every step is a celebration of remembrance.")}</Text>
+          {ACH_GROUPS.map(([g,title])=><Card key={g}><SectionTitle title={title}/>
+            {achievementList.filter(a=>a.group===g).map(a=><View key={a.id} accessible accessibilityLabel={achievementTitle(a)+": "+(a.earned?L("प्राप्त","earned"):en(a.value)+" / "+en(a.target))} style={[s.sessionRow,{borderColor:c.line,opacity:a.earned?1:0.78}]}>
+              <View style={[s.achIcon,{backgroundColor:a.earned?c.gold:c.surface2}]}><Ionicons name={ACH_ICON[a.group]} size={18} color={a.earned?"#201B42":c.muted}/></View>
+              <View style={{flex:1}}>
+                <Text style={{color:c.ink,fontSize:15,fontWeight:"700"}}>{achievementTitle(a)}</Text>
+                {a.earned?<Text style={{color:c.muted,fontSize:12,marginTop:2}}>{a.date?L("प्राप्त: ","Earned ")+keyToDate(a.date).toLocaleDateString(locale,{day:"numeric",month:"short",year:"numeric"}):L("प्राप्त","Earned")}</Text>
+                  :<View style={{marginTop:6}}><View style={[s.achTrack,{backgroundColor:c.line}]}><View style={[s.achFill,{backgroundColor:c.gold,width:`${Math.max(2,Math.round(a.value/a.target*100))}%`}]}/></View><Text style={{color:c.muted,fontSize:11,marginTop:3}}>{en(a.value)+" / "+en(a.target)}</Text></View>}
+              </View>
+            </View>)}
+          </Card>)}
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>;
   };
   const Chip=({label,active,onPress}: {label:string;active?:boolean;onPress:()=>void})=>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:!!active}} onPress={onPress} style={({pressed})=>[s.chip,{backgroundColor:active?c.ink:c.surface2,borderColor:active?c.ink:c.line},pressed&&s.pressed]}>
@@ -1104,6 +1172,14 @@ function AppShell(){
             <ActivityRing label={L("ध्यान","Dhyan")} value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit={L("मिनट","min")}/>
           </View>
           <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>{L("आज की साधना • दैनिक लक्ष्य के सापेक्ष","Today's sadhana • compared with your daily goal")}</Text>
+        </View>
+        <View style={s.journeyLinks}>
+          <Pressable accessibilityRole="button" accessibilityLabel={L("साधना इतिहास खोलें","Open sadhana history")} onPress={()=>{setHistoryMonthsShown(3);setHistoryOpen(true);}} style={({pressed})=>[s.journeyLink,{backgroundColor:c.surface,borderColor:c.line},pressed&&s.pressed]}>
+            <Ionicons name="calendar-outline" size={20} color={c.gold}/><View style={{flex:1}}><Text style={[s.journeyLinkTitle,{color:c.ink}]}>{L("इतिहास","History")}</Text><Text style={[s.journeyLinkSub,{color:c.muted}]}>{L("हर दिन का जाप","Every day's jap")}</Text></View>
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={L("उपलब्धियाँ खोलें","Open achievements")} onPress={()=>setAchievementsOpen(true)} style={({pressed})=>[s.journeyLink,{backgroundColor:c.surface,borderColor:c.line},pressed&&s.pressed]}>
+            <Ionicons name="ribbon-outline" size={20} color={c.gold}/><View style={{flex:1}}><Text style={[s.journeyLinkTitle,{color:c.ink}]}>{L("उपलब्धियाँ","Achievements")}</Text><Text style={[s.journeyLinkSub,{color:c.muted}]}>{earnedCount+" / "+achievementList.length+L(" प्राप्त"," earned")}</Text></View>
+          </Pressable>
         </View>
         <View style={s.metricGrid}>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("आज","Today")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.todayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
@@ -1454,6 +1530,8 @@ function AppShell(){
         </LinearGradient>
       </SafeAreaView>
     </Modal>
+    {renderHistoryModal()}
+    {renderAchievementsModal()}
     <Modal transparent visible={japSummary!==null} animationType="fade" onRequestClose={()=>setJapSummary(null)}>
       <View style={s.celebrationBackdrop}>
         <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
@@ -1644,6 +1722,14 @@ const s=StyleSheet.create({
   completionMantra:{fontFamily:"Tiro",fontSize:22,lineHeight:43,color:"#F8D89D",textAlign:"center",marginTop:24},
   completionNote:{fontSize:12,lineHeight:21,color:"rgba(255,248,237,0.75)",textAlign:"center",marginTop:18},
   celebrationBackdrop:{flex:1,backgroundColor:"rgba(4,7,18,0.78)",alignItems:"center",justifyContent:"center",padding:24},
+  journeyLinks:{flexDirection:"row",gap:12,marginBottom:14},
+  journeyLink:{flex:1,flexDirection:"row",alignItems:"center",gap:10,padding:14,borderRadius:20,borderWidth:1},
+  journeyLinkTitle:{fontSize:15,fontWeight:"700"},
+  journeyLinkSub:{fontSize:12,marginTop:1},
+  modalHeader:{flexDirection:"row",alignItems:"center",paddingHorizontal:16,paddingVertical:12,borderBottomWidth:StyleSheet.hairlineWidth},
+  achIcon:{width:36,height:36,borderRadius:18,alignItems:"center",justifyContent:"center",marginRight:12},
+  achTrack:{height:6,borderRadius:3,overflow:"hidden"},
+  achFill:{height:6,borderRadius:3},
   sessionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:StyleSheet.hairlineWidth},
   sessionStart:{flexDirection:"row",alignItems:"center",alignSelf:"center",gap:7,marginTop:4,marginBottom:10,paddingVertical:9,paddingHorizontal:16,borderRadius:999,borderWidth:1},
   sessionStartText:{fontSize:14,fontWeight:"700"},
