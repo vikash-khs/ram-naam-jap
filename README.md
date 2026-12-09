@@ -35,6 +35,9 @@ npx expo prebuild --platform android
 - Cloud writes are serialized per account to prevent overlapping snapshots racing.
 - Invalid or outdated local preference/count fields are normalized to safe defaults on read.
 - Export a JSON backup before uninstalling or clearing app data.
+- Multi-device sync uses a per-install jap ledger (`src/core/ledger.ts`): every install only changes its own entry,
+  merges keep the newest version of each entry, and totals are the sum. Copies from older app versions act as floors.
+  The install ID lives in the cache folder, which Android never backs up, so a restored phone gets its own entry.
 - The meditation timer and completion alerts should be tested on physical Android devices because OS battery policies can defer notifications.
 
 ## Privacy

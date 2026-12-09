@@ -1,5 +1,6 @@
 import type {AppData, DayRecord, Session} from "./storage";
 import {mergeNaamTotals} from "./naams";
+import {ledgerDays, mergeLedgers, newWriterId} from "./ledger";
 
 function mergeDay(local:DayRecord|undefined,cloud:DayRecord|undefined):DayRecord{
   const source=local||cloud!;
@@ -31,18 +32,35 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
   for(const session of [...(cloud.sessions||[]),...(local.sessions||[])])if(session?.id)sessionMap.set(session.id,session);
   const sessions=[...sessionMap.values()].sort((a,b)=>b.start-a.start);
   const preferred=local.todayKey>=cloud.todayKey?local:cloud;
-  const todayJap=local.todayKey===cloud.todayKey
-    ?Math.max(local.todayJap||0,cloud.todayJap||0):(preferred.todayJap||0);
   const malaSize=preferred.malaSize||108;
+  // Totals come from the per-install ledgers: two phones chanting on the same day add up (see ledger.ts).
+  // Copies from older app versions act as floors, which is the previous "keep the larger" rule.
+  const counted=mergeLedgers(local,cloud,{
+    totalJap:Math.max(local.totalJap||0,cloud.totalJap||0),
+    todayKey:preferred.todayKey,
+    todayJap:local.todayKey===cloud.todayKey?Math.max(local.todayJap||0,cloud.todayJap||0):(preferred.todayJap||0),
+    naamTotals:mergeNaamTotals(local.naamTotals,cloud.naamTotals)
+  });
+  const todayJap=counted.todayJap;
+  // History days: never lower than either copy's record, and at least what the ledgers say was chanted that day.
+  for(const [key,jap] of Object.entries(ledgerDays(counted.ledgerBase,counted.ledger))){
+    if(key===counted.todayKey||jap<=0)continue;
+    const rec=days[key];
+    if(!rec)days[key]={date:key,jap,malas:Math.floor(jap/malaSize),note:"",milestones:[]};
+    else if(jap>rec.jap)days[key]={...rec,jap,malas:Math.max(rec.malas,Math.floor(jap/malaSize))};
+  }
 
   const history=new Map<number,{total:number;date:string}>();
   for(const item of [...(cloud.milestoneHistory||[]),...(local.milestoneHistory||[])])if(item?.total)history.set(item.total,item);
 
   return {
     ...cloud,...local,
-    totalJap:Math.max(local.totalJap||0,cloud.totalJap||0),
+    totalJap:counted.totalJap,
     todayKey:preferred.todayKey,
     todayJap,
+    ledger:counted.ledger,ledgerBase:counted.ledgerBase,ledgerStamp:counted.ledgerStamp,
+    // Each install keeps its own writer; never adopt the other copy's.
+    ledgerWriter:local.ledgerWriter||newWriterId(),
     chantSecToday:local.todayKey===cloud.todayKey?Math.max(local.chantSecToday||0,cloud.chantSecToday||0):(preferred.chantSecToday||0),
     beadIndex:todayJap%malaSize,
     malasToday:Math.max(preferred.malasToday||0,Math.floor(todayJap/malaSize)),
@@ -60,6 +78,6 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
     dohaIndex:Math.max(local.dohaIndex||0,cloud.dohaIndex||0),
     milestoneDates:[...new Set([...(local.milestoneDates||[]),...(cloud.milestoneDates||[])])],
     milestoneHistory:[...history.values()].sort((a,b)=>a.total-b.total),
-    naamTotals:mergeNaamTotals(local.naamTotals,cloud.naamTotals)
+    naamTotals:counted.naamTotals
   };
 }

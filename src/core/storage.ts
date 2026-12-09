@@ -3,6 +3,7 @@ import {normalizeReminderTime} from "./calculations";
 import {isNaamId, cleanCustomNaam, normalizeNaamTotals} from "./naams";
 import {normalizeMeditationTone, normalizeMalaTone, type MeditationTone, type MalaTone} from "./tones";
 import {normalizeHapticStrength, type HapticStrength} from "./haptics";
+import {cleanBase, cleanEntries, cleanStamp, isWriterId, newWriterId, type LedgerBase, type LedgerEntry, type LedgerStamp} from "./ledger";
 export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[];sec?:number};
 export type Session = {id:string;start:number;end:number;planned:number;minutes:number};
 export type AppData = {
@@ -17,6 +18,8 @@ export type AppData = {
   showStreak:boolean;streakReminder:boolean;meditateWithMala:boolean;
   chantSecToday:number;lastTapAt:number;weeklySummary:boolean;
   hapticStrength:HapticStrength;showVerse:boolean;
+  /** Per-install jap ledger used to merge devices without losing jap (see core/ledger.ts). Optional: older copies lack it. */
+  ledger?:Record<string,LedgerEntry>;ledgerBase?:LedgerBase;ledgerStamp?:LedgerStamp|null;ledgerWriter?:string;
 };
 const KEY="ram-naam-jap-v1";
 const OWNER_KEY=KEY+"-owner-uid";
@@ -28,7 +31,8 @@ export const initialData=(date:string):AppData=>({
   meditationTone:"temple_bell",malaTone:"off",beadSound:false,alarmRepeat:true,
   showStreak:true,streakReminder:true,meditateWithMala:true,
   chantSecToday:0,lastTapAt:0,weeklySummary:true,
-  hapticStrength:"light",showVerse:true
+  hapticStrength:"light",showVerse:true,
+  ledgerWriter:newWriterId()
 });
 export function normalizeData(value:unknown,fallback:AppData):AppData{
   if(!value||typeof value!=="object"||Array.isArray(value))return fallback;
@@ -81,6 +85,11 @@ export function normalizeData(value:unknown,fallback:AppData):AppData{
     // Jap recorded before name selection existed was all Ram Naam.
     naamTotals:(()=>{const t=normalizeNaamTotals(raw.naamTotals);const total=number(raw.totalJap,0);return Object.keys(t).length===0&&total>0?{ram:total}:t;})(),
     reminderEnabled:typeof raw.reminderEnabled==="boolean"?raw.reminderEnabled:false,
+    // Ledger fields are cleaned but never created here: a copy without a ledger must stay a "floor" when merged.
+    ...(raw.ledger!==undefined?{ledger:cleanEntries(raw.ledger)}:{}),
+    ...(raw.ledgerBase!==undefined?{ledgerBase:cleanBase(raw.ledgerBase)}:{}),
+    ...(raw.ledgerStamp!==undefined?{ledgerStamp:cleanStamp(raw.ledgerStamp)}:{}),
+    ledgerWriter:isWriterId(raw.ledgerWriter)?raw.ledgerWriter:isWriterId(fallback.ledgerWriter)?fallback.ledgerWriter:newWriterId(),
     ...(()=>{const r=normalizeReminderTime(raw.reminderHour,raw.reminderMinute);return {reminderHour:r.hour,reminderMinute:r.minute};})()
   };
 }

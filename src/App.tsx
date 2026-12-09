@@ -32,6 +32,8 @@ import {monthSummary, monthTotals, personalRecords} from "./core/stats";
 import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from "./core/haptics";
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
+import {getInstallId} from "./services/installId";
+import {settle, writerFor} from "./core/ledger";
 import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, CUSTOM_MAX} from "./core/naams";
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
@@ -294,7 +296,14 @@ function AppShell(){
     tap();
   };
 
+  // Each install (and each fresh copy of local data) records jap under its own ledger writer; see core/ledger.ts.
+  const [installId,setInstallId]=useState<string|null>(null);
+  useEffect(()=>{
+    if(!installId||data.ledgerWriter?.startsWith(installId+"."))return;
+    setData(d=>d.ledgerWriter?.startsWith(installId+".")?d:{...d,ledgerWriter:writerFor(installId)});
+  },[installId,data.ledgerWriter]);
   useEffect(()=>{(async()=>{
+    setInstallId(await getInstallId());
     const loaded=await loadData(initialData(dayKey(new Date())));
     setData(loaded);setReady(true);await prepareNotifications().catch(()=>{});setNotifReady(true);
   })()},[]);
@@ -476,7 +485,8 @@ function AppShell(){
         const old:DayRecord={date:d.todayKey,jap:d.todayJap,malas:d.malasToday,note:d.note,milestones:[],...(d.chantSecToday>0?{sec:Math.round(d.chantSecToday)}:{})};
         const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
         const streak=d.lastActive===dayKey(yesterday)?d.streak:0;
-        return {...d,todayKey:key,todayJap:0,malasToday:0,beadIndex:0,note:"",chantSecToday:0,streak,days:{...d.days,[d.todayKey]:old}};
+        // settle() re-derives today's count for the new day from the ledger (normally 0) and keeps the copy consistent.
+        return settle({...d,todayKey:key,todayJap:0,malasToday:0,beadIndex:0,note:"",chantSecToday:0,streak,days:{...d.days,[d.todayKey]:old}});
       });
     }
   },[now,ready,data.todayKey]);
