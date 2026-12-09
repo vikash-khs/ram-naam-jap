@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- **Two phones on one account now add up.** Jap chanted on two phones on the same day (or while one was offline)
+  used to keep only the larger phone's count. Each install now keeps its own count per day and per name (a per-device
+  ledger) and the cloud copy sums them. Undo stays per phone and survives syncing. (QA-02)
+
+### Data safety
+- Existing counts are migrated without change: old totals become the starting base, and copies written by older
+  app versions are only ever used as a "never lower than" floor, so mixing versions can't lose more than before.
+- 15 new tests cover migration, two-phone offline chanting, Undo across phones, old-version copies, backup re-import
+  and 40 randomised two-phone sync histories.
+
 ## 1.7.0 — Experience and quality (December 2026)
 
 ### New
