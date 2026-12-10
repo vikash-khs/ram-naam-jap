@@ -56,7 +56,10 @@ Create app → name **राम नाम साधना – Ram Naam Jap** →
 Your data is private: only your own Google account can read it, and you can delete your account and all cloud data from inside the app at any time.
 ```
 
-**Graphics:** use the files in `play-store-assets` (icon 512×512, feature graphic 1024×500, phone screenshots 1030×2060).
+**Graphics** (in the `play-store-assets` folder; on a phone, open each file on GitHub and use *Download* in the ⋯ menu):
+- App icon: `icon-512.png` (512×512)
+- Feature graphic: `feature-graphic-1024x500.png`
+- Phone screenshots: the 8 files in `phone-screenshots/` (1080×2160), in this order: Ram home, Radha home, jap session, screen-off mode, meditation, progress, achievements, Hindi home. They are real screens of version 1.8.0 with sample data.
 
 **Category:** Lifestyle. **Tags:** Meditation, Religion & spirituality (choose what Play offers).
 
