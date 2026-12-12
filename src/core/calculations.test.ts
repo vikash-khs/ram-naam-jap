@@ -5,8 +5,9 @@ describe("date rollover",()=>{
   it("keeps the same local date",()=>expect(rollDay("2026-12-02",new Date(2026,11,2,23,59))).toBe("2026-12-02"));
   it("formats local day keys",()=>expect(dayKey(new Date(2026,11,2))).toBe("2026-12-02"));
 });
-describe("5,000-jap celebrations",()=>{
-  it("returns every crossed 5,000-name mark",()=>expect(milestoneCrossings(4999,15001)).toEqual([5000,10000,15000]));
+describe("1-lakh celebrations",()=>{
+  it("returns every crossed 1-lakh mark",()=>expect(milestoneCrossings(99_999,3_00_001)).toEqual([100000,200000,300000]));
+  it("no longer celebrates 5,000 steps",()=>expect(milestoneCrossings(4999,15001)).toEqual([]));
   it("ignores an undo or downward change",()=>expect(milestoneCrossings(10000,9999)).toEqual([]));
 });
 describe("one crore target",()=>{

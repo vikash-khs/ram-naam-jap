@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased
+## 1.9.0 — Niyam and naam mahima (December 2026)
+
+Install over 1.8.0 from the same link; your jap stay.
+
+### New
+- **30-day niyam.** On Home, choose a daily target (5,000, 10,000 or 21,000 jap) for 30 days. The card shows the day
+  (e.g. day 3 of 30), today's count, how many are left, and the days completed and missed. If today's target is not
+  met, reminders come at **6 pm and 8 pm** with a Gita verse on steady practice; once it is met they stop for the day.
+- **Naam mahima every 2 hours (6 am–10 pm).** 600 different reminders, each pairing a verse quoted exactly from the
+  Bhagavad Gita (68 verses) or Ramcharitmanas (21), or a summarised Premanand Ji teaching (11, labelled "भाव-सार",
+  not word for word), with its reference and meaning, plus a short nudge in the app's own words. On by default;
+  switch off in More → Reminders. Silent while a meditation is open.
+
+### Changed
+- Total-jap celebrations now come every **1 lakh** instead of every 5,000. Earlier 5,000-step entries stay in your
+  data; the Progress card lists only the lakh milestones and shows how far the next one is.
+
 
 ### Distribution
 - Direct APK download: every build of `main` is attached to a GitHub Release, with a permanent link to the newest

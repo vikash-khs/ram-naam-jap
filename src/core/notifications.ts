@@ -1,6 +1,7 @@
 import * as Notifications from "expo-notifications";
 import {Platform} from "react-native";
 import {TONES, toneChannelId, toneNotificationSound, type MeditationTone} from "./tones";
+import {mahimaMessage, niyamMessage, upcomingMahimaSlots, upcomingNiyamSlots, type Niyam} from "./mahima";
 let foregroundBellSound=false;
 /** True when the chosen meditation tone is the phone's default sound, which the app cannot play itself. */
 export function setForegroundBellSound(on:boolean){foregroundBellSound=on;}
@@ -17,6 +18,8 @@ export async function prepareNotifications(){
   if(p.granted&&Platform.OS==="android"){
     await Notifications.setNotificationChannelAsync("meditation-sound",{name:"Meditation bell",importance:Notifications.AndroidImportance.MAX,sound:"default",vibrationPattern:[0,500,250,800]});
     await Notifications.setNotificationChannelAsync("jap-reminder",{name:"Daily jap reminder",importance:Notifications.AndroidImportance.HIGH,sound:"default"});
+    await Notifications.setNotificationChannelAsync("naam-mahima",{name:"Naam mahima (every 2 hours)",importance:Notifications.AndroidImportance.DEFAULT,sound:"default"});
+    await Notifications.setNotificationChannelAsync("niyam-reminder",{name:"Daily niyam reminder",importance:Notifications.AndroidImportance.HIGH,sound:"default"});
     for(const tone of TONES){
       await Notifications.setNotificationChannelAsync(toneChannelId(tone.id),{
         name:"Meditation complete: "+tone.en,
@@ -101,4 +104,37 @@ export async function scheduleWeeklySummary(at:Date,title:string,body:string){
     content:{title,body,sound:"default"},
     trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:at,...(Platform.OS==="android"?{channelId:"jap-reminder"}:{})}
   });
+}
+
+/* Scheduled ahead for a week; the app tops this up every time it opens, so the window keeps rolling. */
+const MAHIMA_DAYS=7;
+async function cancelByPrefix(prefix:string){
+  const all=await Notifications.getAllScheduledNotificationsAsync().catch(()=>[]);
+  await Promise.all(all.filter(n=>n.identifier.startsWith(prefix)).map(n=>Notifications.cancelScheduledNotificationAsync(n.identifier).catch(()=>{})));
+}
+export async function cancelMahimaReminders(){await cancelByPrefix("mahima-");}
+/** Naam-mahima reminders every 2 hours, 6 am to 10 pm, each with a different sourced message. */
+export async function scheduleMahimaReminders(language:"hi"|"en"="hi",now=new Date()){
+  await cancelMahimaReminders();
+  for(const slot of upcomingMahimaSlots(now,MAHIMA_DAYS)){
+    const m=mahimaMessage(slot.index,language);
+    await Notifications.scheduleNotificationAsync({
+      identifier:slot.id,
+      content:{title:m.title,body:m.body,sound:"default",data:{kind:"mahima",sourceId:m.sourceId}},
+      trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:slot.at,...(Platform.OS==="android"?{channelId:"naam-mahima"}:{})}
+    }).catch(()=>{});
+  }
+}
+export async function cancelNiyamReminders(){await cancelByPrefix("niyam-");}
+/** Evening niyam reminders (6 pm and 8 pm) while today's target is not met. Call again when the target is reached. */
+export async function scheduleNiyamReminders(niyam:Niyam,metToday:boolean,language:"hi"|"en"="hi",now=new Date()){
+  await cancelNiyamReminders();
+  for(const slot of upcomingNiyamSlots(niyam,now,metToday,MAHIMA_DAYS)){
+    const m=niyamMessage(niyam,slot.day,slot.hour,language);
+    await Notifications.scheduleNotificationAsync({
+      identifier:slot.id,
+      content:{title:m.title,body:m.body,sound:"default",data:{kind:"niyam"}},
+      trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:slot.at,...(Platform.OS==="android"?{channelId:"niyam-reminder"}:{})}
+    }).catch(()=>{});
+  }
 }

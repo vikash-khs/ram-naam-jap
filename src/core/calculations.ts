@@ -4,10 +4,13 @@ export const TARGET_DATE = "2027-12-31";
 export const en = (n:number) => Math.floor(n).toLocaleString("en-IN");
 export const dayKey = (d:Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 export function rollDay(previousKey:string, now:Date) { return previousKey === dayKey(now) ? previousKey : dayKey(now); }
+/** Total-jap celebrations come every 1 lakh (1,00,000). Older 5,000-step entries stay in history untouched. */
+export const MILESTONE_STEP = 1_00_000;
+export const isLakhMilestone = (total:number) => total > 0 && total % MILESTONE_STEP === 0;
 export function milestoneCrossings(before:number, after:number) {
   if (after <= before) return [];
-  const first = Math.floor(before/5_000)+1, last = Math.floor(after/5_000);
-  return Array.from({length:Math.max(0,last-first+1)},(_,i)=>(first+i)*5_000);
+  const first = Math.floor(before/MILESTONE_STEP)+1, last = Math.floor(after/MILESTONE_STEP);
+  return Array.from({length:Math.max(0,last-first+1)},(_,i)=>(first+i)*MILESTONE_STEP);
 }
 export function targetStats(total:number, now:Date, dailyGoal:number) {
   const end = new Date(2027,11,31), today = new Date(now.getFullYear(),now.getMonth(),now.getDate());

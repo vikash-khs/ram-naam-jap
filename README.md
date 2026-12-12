@@ -154,6 +154,15 @@ Long-press your home screen → Widgets → **राम नाम जप**. It s
 The app is distributed as a direct APK download for now. [PLAY_STORE.md](PLAY_STORE.md) and `play-store-assets/`
 are kept for reference if Play publishing is picked up again; the Play bundle workflow was removed.
 
+## Niyam and naam mahima reminders
+
+- **Niyam:** Home → *30-day niyam* → pick a daily target. Evening reminders at 6 pm and 8 pm until today's target is met.
+- **Naam mahima:** a reminder every 2 hours from 6 am to 10 pm. Messages come from `src/data/naam-mahima.json`:
+  Gita verse text from the public-domain [gita/gita](https://github.com/gita/gita) dataset (linked to IIT Kanpur's
+  Gita Supersite), Ramcharitmanas verses with their source links, and Premanand Ji teachings as labelled summaries with
+  links to Bhajan Marg. Meanings are the app's own. `src/core/mahima.ts` pairs each source with six different nudges
+  (600 unique messages) and schedules a week ahead.
+
 ## Streaks and badges
 
 - Evening 8 pm reminder, only on days with no jap yet (Settings → Jap; on by default).
