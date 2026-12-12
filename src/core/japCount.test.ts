@@ -21,10 +21,10 @@ describe("addJap", () => {
     expect(d.beadIndex).toBe(100);
   });
   it("resets the streak after a missed day and records milestones", () => {
-    const d = addJap({...base(), lastActive: "2026-12-01", totalJap: 4990}, 20, "2026-12-07", note);
+    const d = addJap({...base(), lastActive: "2026-12-01", totalJap: 99_990}, 20, "2026-12-07", note);
     expect(d.streak).toBe(1);
-    expect(d.milestoneHistory.map(m => m.total)).toEqual([5000]);
-    expect(d.note).toContain("🙏 5000");
+    expect(d.milestoneHistory.map(m => m.total)).toEqual([100000]);
+    expect(d.note).toContain("🙏 100000");
   });
   it("ignores zero or negative counts", () => {
     const b = base();

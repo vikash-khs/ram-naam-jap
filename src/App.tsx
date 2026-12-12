@@ -20,7 +20,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, clearData, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, nextStreakReminder, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, isLakhMilestone, MILESTONE_STEP, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, nextStreakReminder, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -43,7 +43,8 @@ import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, 
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder, setQuietMode, scheduleWeeklySummary, cancelWeeklySummary} from "./core/notifications";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder, setQuietMode, scheduleWeeklySummary, cancelWeeklySummary, scheduleMahimaReminders, cancelMahimaReminders, scheduleNiyamReminders, cancelNiyamReminders} from "./core/notifications";
+import {niyamProgress, NIYAM_TARGETS, MAHIMA_MESSAGE_COUNT} from "./core/mahima";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
@@ -197,6 +198,10 @@ function AppShell(){
       if(data.vibration)Vibration.vibrate([0,200,100,200,100,400],false);
       celebrate("day",earned[earned.length-1]);
     }
+    else if(data.niyam&&before<data.niyam.target&&data.todayJap>=data.niyam.target){
+      if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
+      showToast(L("🙏 आज का "+en(data.niyam.target)+" का नियम पूरा — जय श्री राम","🙏 Today's "+en(data.niyam.target)+" niyam done — Jai Shri Ram"));
+    }
     else if(reachesGoal(before,data.todayJap,data.dailyGoal*(data.malaSize||MALA))){
       if(data.vibration)void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(()=>{});
       showToast(L("🎉 आज का लक्ष्य पूर्ण हुआ — जय श्री राम 🙏","🎉 Today's goal complete — Jai Shri Ram 🙏"));
@@ -267,6 +272,17 @@ function AppShell(){
       }catch{}
     })();
   },[ready,notifReady,data.streakReminder,data.todayJap>0,data.todayKey,data.language,data.streak]);
+  // Naam-mahima reminders every 2 hours (6 am–10 pm); a week is scheduled ahead and topped up each day the app opens.
+  useEffect(()=>{
+    if(!ready||!notifReady)return;
+    (async()=>{try{if(data.mahimaReminders)await scheduleMahimaReminders(data.language);else await cancelMahimaReminders();}catch{}})();
+  },[ready,notifReady,data.mahimaReminders,data.language,data.todayKey]);
+  // Niyam: evening reminders at 6 pm and 8 pm while today's target is not met.
+  const niyamMet=!!data.niyam&&data.todayJap>=data.niyam.target;
+  useEffect(()=>{
+    if(!ready||!notifReady)return;
+    (async()=>{try{if(data.niyam)await scheduleNiyamReminders(data.niyam,niyamMet,data.language);else await cancelNiyamReminders();}catch{}})();
+  },[ready,notifReady,data.niyam,niyamMet,data.language,data.todayKey]);
   useEffect(()=>{setForegroundBellSound(data.meditationTone==="default");},[data.meditationTone]);
   useEffect(()=>{
     // App is open when meditation ends: ring the chosen tone in-app (looping until closed when "keep ringing" is on).
@@ -590,7 +606,7 @@ function AppShell(){
     });
     if(data.vibration){
       if(crossed.length){
-        // 1.3–1.5 sec celebration pattern for each 5,000-jap milestone.
+        // 1.3–1.5 sec celebration pattern for each 1-lakh milestone.
         Vibration.vibrate([0,250,120,250,120,250,120,250],false);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       }else if(malaCompletes){
@@ -772,6 +788,40 @@ function AppShell(){
             </Animated.View>
           </View>
   );
+  const startNiyam=(target:number)=>setData(d=>({...d,niyam:{target,days:30,start:d.todayKey}}));
+  const confirmEndNiyam=()=>Alert.alert(L("नियम समाप्त करें?","End the niyam?"),L("आपका जाप और इतिहास सुरक्षित रहेगा, केवल नियम की गिनती और याद दिलाना बंद होगा।","Your jap and history stay; only the niyam tracker and its reminders stop."),[
+    {text:L("रहने दें","Keep it"),style:"cancel"},
+    {text:L("समाप्त करें","End niyam"),style:"destructive",onPress:()=>setData(d=>({...d,niyam:null}))}
+  ]);
+  /** Niyam card on Home: day X of 30, today's progress toward the daily target, completed and missed days. */
+  const renderNiyamCard=()=>{
+    if(!data.niyam)return <Card>
+      <Text style={[s.sectionTitle,{color:c.ink}]}>{L("30 दिन का नियम","30-day niyam")}</Text>
+      <Text style={[s.sectionSub,{color:c.muted,marginBottom:12}]}>{L("रोज़ एक तय संख्या में जाप का संकल्प। शाम तक अधूरा रहे तो 6 और 8 बजे याद दिलाएँगे।","Commit to a fixed number of jap every day. If it isn't done by evening, you'll be reminded at 6 and 8 pm.")}</Text>
+      <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
+        {NIYAM_TARGETS.map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={L("रोज़ "+en(t)+" जाप का नियम शुरू करें","Start a niyam of "+en(t)+" jap a day")} onPress={()=>startNiyam(t)} style={({pressed})=>[s.sessionStart,{borderColor:t===10_000?c.gold:c.line,marginTop:0,marginBottom:0},pressed&&s.pressed]}><Text style={[s.sessionStartText,{color:c.ink}]}>{L("रोज़ "+en(t),en(t)+" a day")}</Text></Pressable>)}
+      </View>
+    </Card>;
+    const p=niyamProgress(data.niyam,data.days,data.todayKey,data.todayJap);
+    const pct=Math.min(100,Math.round(p.today/p.target*100));
+    return <Card>
+      <View style={s.sectionRow}>
+        <View style={{flex:1}}>
+          <Text style={[s.sectionTitle,{color:c.ink}]}>{p.finished?L("नियम पूर्ण 🙏","Niyam complete 🙏"):L("नियम: दिन "+p.day+" / "+p.days,"Niyam: day "+p.day+" of "+p.days)}</Text>
+          <Text style={[s.sectionSub,{color:c.muted}]}>{L("रोज़ "+en(p.target)+" जाप · "+p.completedDays+" दिन पूरे"+(p.missedDays?" · "+p.missedDays+" छूटे":""),en(p.target)+" jap a day · "+p.completedDays+" days done"+(p.missedDays?" · "+p.missedDays+" missed":""))}</Text>
+        </View>
+        <Text style={[s.percentLabel,{color:p.metToday?"#3C9A6C":c.gold}]}>{pct}%</Text>
+      </View>
+      {!p.finished&&<>
+        <View style={[s.progressTrack,{backgroundColor:c.soft,marginTop:12}]}><View style={[s.progressFill,{backgroundColor:p.metToday?"#3C9A6C":c.gold,width:`${pct}%`}]}/></View>
+        <Text style={{color:p.metToday?"#3C9A6C":c.ink,fontSize:14,fontWeight:"700",marginTop:10}}>{p.metToday?L("✓ आज का नियम पूरा — जय श्री राम","✓ Today's niyam is done — Jai Shri Ram"):L("आज "+en(p.today)+" / "+en(p.target)+" · "+en(p.remainingToday)+" बाकी — समय व्यर्थ न करें 🙏","Today "+en(p.today)+" / "+en(p.target)+" · "+en(p.remainingToday)+" to go — don't let the day slip 🙏")}</Text>
+      </>}
+      <View style={{flexDirection:"row",gap:16,marginTop:12}}>
+        {p.finished&&<Pressable accessibilityRole="button" onPress={()=>startNiyam(data.niyam!.target)}><Text style={{color:c.gold,fontWeight:"700"}}>{L("नया 30 दिन का नियम","Start another 30 days")}</Text></Pressable>}
+        <Pressable accessibilityRole="button" onPress={confirmEndNiyam}><Text style={{color:c.muted,fontWeight:"600"}}>{p.finished?L("बंद करें","Close"):L("नियम समाप्त करें","End niyam")}</Text></Pressable>
+      </View>
+    </Card>;
+  };
   /** Jap session: start, live time and count, pause/resume, finish. */
   const renderJapSessionBar=()=>{
     const js=data.japSession;
@@ -943,6 +993,7 @@ function AppShell(){
 {data.distractionFree&&<Pressable accessibilityRole="button" onPress={()=>setData(d=>({...d,distractionFree:false}))} style={s.undoLink}><Text style={s.undoText}>{t(data.language,"focusOff")}</Text></Pressable>}
         </LinearGradient>
 
+        {renderNiyamCard()}
         {!data.distractionFree&&<>
           <Card>
             <View style={[s.sectionRow,{marginBottom:12}]}>
@@ -1005,13 +1056,13 @@ function AppShell(){
           <Text style={[s.helperText,{color:c.muted}]}>{L("यह अनुमान हर दिन आपके कुल जाप और शेष दिनों के आधार पर बदलता है।","This estimate updates every day based on your total jap and the days left.")}</Text>
         </Card>
         <Card>
-          <SectionTitle title={L("5,000 नाम के उत्सव","5,000-name celebrations")} sub={L("हर पड़ाव आपकी साधना की एक स्मृति है","Every milestone is a memory of your sadhana")}/>
-          {(data.milestoneHistory||[]).length
-            ?(data.milestoneHistory||[]).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
+          <SectionTitle title={L("हर 1 लाख नाम का उत्सव","Every 1 lakh celebration")} sub={L("अगला उत्सव: ","Next celebration: ")+en((Math.floor(data.totalJap/MILESTONE_STEP)+1)*MILESTONE_STEP)+L(" जाप पर (",' jap (')+en((Math.floor(data.totalJap/MILESTONE_STEP)+1)*MILESTONE_STEP-data.totalJap)+L(" शेष)"," to go)")}/>
+          {(data.milestoneHistory||[]).filter(m=>isLakhMilestone(m.total)).length
+            ?(data.milestoneHistory||[]).filter(m=>isLakhMilestone(m.total)).slice(-10).reverse().map((m,i)=><View key={m.total+"-"+i} style={[s.dayRow,{borderBottomColor:c.line}]}>
                 <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{en(m.total)} {L("जाप पूरे","jap completed")}</Text><Text style={[s.historySub,{color:c.muted}]}>{m.date}</Text></View>
                 <Text style={{color:c.gold,fontWeight:"900"}}>✦</Text>
               </View>)
-            :<Text style={[s.helperText,{color:c.muted}]}>{L("पहला उत्सव 5,000 कुल जाप पर दर्ज होगा।","Your first celebration will be recorded at 5,000 total jap.")}</Text>}
+            :<Text style={[s.helperText,{color:c.muted}]}>{L("पहला उत्सव 1 लाख कुल जाप पर दर्ज होगा।","Your first celebration will be recorded at 1 lakh total jap.")}</Text>}
         </Card>
       </>}
 
@@ -1295,6 +1346,7 @@ function AppShell(){
           <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("क्रम (स्ट्रीक) दिखाएँ","Show streak")} accessibilityState={{checked:data.showStreak}} onPress={()=>setData(d=>({...d,showStreak:!d.showStreak}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("क्रम (स्ट्रीक) दिखाएँ","Show streak")}</Text><Toggle on={data.showStreak}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")} accessibilityState={{checked:data.streakReminder}} onPress={()=>setData(d=>({...d,streakReminder:!d.streakReminder}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")}</Text><Toggle on={data.streakReminder}/></Pressable>
+          <Pressable accessibilityRole="switch" accessibilityLabel={L("हर 2 घंटे नाम-महिमा याद दिलाएँ (सुबह 6 से रात 10)","Naam mahima reminder every 2 hours (6 am to 10 pm)")} accessibilityState={{checked:data.mahimaReminders}} onPress={()=>setData(d=>({...d,mahimaReminders:!d.mahimaReminders}))} style={[s.settingToggle,{borderColor:c.line}]}><View style={{flex:1,paddingRight:8}}><Text style={{color:c.ink,fontWeight:"700"}}>{L("हर 2 घंटे नाम-महिमा (सुबह 6 से रात 10)","Naam mahima every 2 hours (6 am–10 pm)")}</Text><Text style={{color:c.muted,fontSize:12,marginTop:2}}>{L("गीता, रामचरितमानस और प्रेमानंद जी के भाव-सार से "+en(MAHIMA_MESSAGE_COUNT)+" अलग संदेश, स्रोत सहित","From the Gita, Ramcharitmanas and Premanand Ji's teachings (summarised): "+en(MAHIMA_MESSAGE_COUNT)+" different messages, each with its source")}</Text></View><Toggle on={data.mahimaReminders}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")} accessibilityState={{checked:data.showVerse}} onPress={()=>setData(d=>({...d,showVerse:!d.showVerse}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")}</Text><Toggle on={data.showVerse}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")} accessibilityState={{checked:data.weeklySummary}} onPress={()=>setData(d=>({...d,weeklySummary:!d.weeklySummary}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")}</Text><Toggle on={data.weeklySummary}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("दैनिक जप स्मरण","Daily jap reminder")} accessibilityState={{checked:data.reminderEnabled}} onPress={()=>setData(d=>({...d,reminderEnabled:!d.reminderEnabled}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700"}}>{L("दैनिक जप स्मरण","Daily jap reminder")}</Text><Toggle on={data.reminderEnabled}/></Pressable>
