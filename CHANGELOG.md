@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Distribution
+- Direct APK download: every build of `main` is attached to a GitHub Release, with a permanent link to the newest
+  APK (`releases/latest/download/RamNaam-Sadhana.apk`). No GitHub sign-in or zip needed.
+- Google Play publishing is paused; the Play bundle workflow was removed (the checklist stays in PLAY_STORE.md).
+
 ## 1.8.0 — Sync you can trust, sessions, history (December 2026)
 
 Upgrading is safe: existing counts, history and settings are kept exactly. Install over 1.7.0 (same signing key) and
