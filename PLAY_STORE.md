@@ -1,5 +1,9 @@
 # Publishing RamNaam Sadhana on Google Play
 
+> **Paused (12 Dec 2026).** The app is distributed as a direct APK download (see README). This checklist is kept
+> for reference only; the "Build Play Store release (AAB)" workflow was removed. To resume, restore
+> `.github/workflows/play-release.yml` from git history.
+
 Everything here can be done from a phone browser (use "Desktop site" for Play Console if pages look cramped).
 
 ## What you need first

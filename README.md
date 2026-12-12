@@ -21,12 +21,17 @@ An offline-first Hindi Ram Naam jap and meditation companion for Android, built 
 - `src/services/` — Firebase, cloud sync and the install ID.
 - `src/widget/` — Android home-screen widget.
 
-## Build an installable Android APK
+## Install on Android (direct APK)
 
-1. Open **Actions** and choose **Build Ram Naam Jap APK**.
-2. Run the workflow on the branch you want to build.
-3. Download `ram-naam-jap-release-apk` from the successful run's Artifacts.
-4. Extract and install `app-release.apk`.
+**Download link (always the newest version):**
+https://github.com/vikash-khs/ram-naam-jap/releases/latest/download/RamNaam-Sadhana.apk
+
+Open the link on an Android phone, let the download finish, tap the file and allow "Install unknown apps" if asked.
+No GitHub account, zip or Play Store is needed. To update, install the newer APK over the old one; your jap stay.
+
+Every push to `main` builds the APK in **Actions → Build Ram Naam Jap APK** and attaches it to the GitHub Release
+for the current version (`v<version>` from `app.json`). Bump the version for a new release entry; otherwise the
+current release's APK is replaced.
 
 The APK embeds the JavaScript bundle, so the app does not need a Metro server.
 
@@ -144,9 +149,10 @@ When today's count reaches your daily goal, a short notice and a success vibrati
 
 Long-press your home screen → Widgets → **राम नाम जप**. It shows today's jap like a step counter, your goal progress, malas and streak, follows your chosen name and language, resets at midnight (refreshes at least every 30 minutes), and opens the app when tapped. The app updates it a moment after each jap.
 
-## Google Play
+## Google Play (paused)
 
-See [PLAY_STORE.md](PLAY_STORE.md) for the full checklist. The **Build Play Store release (AAB)** workflow (run by hand from Actions) builds a signed `.aab` using the `ANDROID_UPLOAD_KEYSTORE_BASE64` and `ANDROID_UPLOAD_STORE_PASSWORD` repository secrets.
+The app is distributed as a direct APK download for now. [PLAY_STORE.md](PLAY_STORE.md) and `play-store-assets/`
+are kept for reference if Play publishing is picked up again; the Play bundle workflow was removed.
 
 ## Streaks and badges
 
