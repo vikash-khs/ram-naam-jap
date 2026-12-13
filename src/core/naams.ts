@@ -92,9 +92,10 @@ export const bumpNaam = (totals: Record<string, number>, id: string, delta: numb
 /** Colours for the main jap card, chosen by the name being chanted. */
 export type NaamTheme = {
   key: "default" | "bhagwa" | "pitambar";
+  /** Card background of the mala hero (flat, Material-style surface). */
   hero: [string, string, string];
   heroDark: [string, string, string];
-  /** Main and secondary text on the card. */
+  /** Main and secondary text on the card, and its dividers. */
   ink: string;
   soft: string;
   line: string;
@@ -102,40 +103,32 @@ export type NaamTheme = {
   disc: string;
   discBorder: string;
   center: string;
-  /** Light-mode page background tint (undefined keeps the normal background). */
+  /** The chosen name's colour: active beads, progress and highlights. */
+  accent: string;
+  /** Beads not yet chanted in the current mala. */
+  beadOff: string;
+  /** Kept for compatibility; the page background no longer changes with the name. */
   bgLight?: string;
 };
 
-const DEFAULT_THEME: NaamTheme = {
-  key: "default",
-  hero: ["#24214D", "#3E3567", "#815044"],
-  heroDark: ["#182341", "#262957", "#53345E"],
-  ink: "#FFF8ED", soft: "rgba(255,248,237,0.68)", line: "rgba(255,248,237,0.22)",
-  disc: "rgba(13,20,48,0.72)", discBorder: "rgba(246,200,121,0.42)", center: "#F8CE86"
-};
-/** Bhagwa (saffron) for Ram Naam. */
-const BHAGWA: NaamTheme = {
-  key: "bhagwa",
-  hero: ["#8E2A03", "#C2440A", "#E66A1C"],
-  heroDark: ["#4A1803", "#7A2A06", "#A8420F"],
-  ink: "#FFF6EA", soft: "rgba(255,244,230,0.80)", line: "rgba(255,240,220,0.30)",
-  disc: "rgba(90,24,0,0.55)", discBorder: "rgba(255,214,150,0.55)", center: "#FFE2B0",
-  bgLight: "#FBEFE6"
-};
-/** Pitambar yellow, as worn by Premanand Ji Maharaj, for Radha naam. */
-const PITAMBAR: NaamTheme = {
-  key: "pitambar",
-  hero: ["#F9D84A", "#F3BC0C", "#E39A00"],
-  heroDark: ["#E9C22A", "#DDA406", "#C98A00"],
-  ink: "#3B2300", soft: "rgba(59,35,0,0.74)", line: "rgba(59,35,0,0.20)",
-  disc: "rgba(255,248,220,0.66)", discBorder: "rgba(140,90,0,0.45)", center: "#8A3B00",
-  bgLight: "#FBF5E1"
+type Accent = {key: NaamTheme["key"]; accent: string; accentDark: string; deep: string; tint: string; tintDark: string};
+const ACCENTS: Record<NaamTheme["key"], Accent> = {
+  // Google-style blue for every name without its own colour.
+  default: {key: "default", accent: "#1A73E8", accentDark: "#8AB4F8", deep: "#174EA6", tint: "#E8F0FE", tintDark: "#1F2A3C"},
+  // Bhagwa (saffron) for Ram Naam.
+  bhagwa: {key: "bhagwa", accent: "#E8710A", accentDark: "#FCAD70", deep: "#B04A00", tint: "#FEEFE3", tintDark: "#3A2A1E"},
+  // Pitambar yellow, as worn by Premanand Ji Maharaj, for Radha naam.
+  pitambar: {key: "pitambar", accent: "#F9AB00", accentDark: "#FDD663", deep: "#9A6700", tint: "#FEF7E0", tintDark: "#3A331C"}
 };
 
-export function naamTheme(id: unknown): NaamTheme {
-  if (id === "ram" || id === "sitaram") return BHAGWA;
-  if (id === "radha" || id === "radhakrishna") return PITAMBAR;
-  return DEFAULT_THEME;
+/** Theme for the mala card. Light mode: white card with dark text; dark mode: dark card with light text. */
+export function naamTheme(id: unknown, dark = false): NaamTheme {
+  const a = id === "ram" || id === "sitaram" ? ACCENTS.bhagwa : id === "radha" || id === "radhakrishna" ? ACCENTS.pitambar : ACCENTS.default;
+  return dark
+    ? {key: a.key, hero: ["#1E2024", "#1E2024", "#1E2024"], heroDark: ["#1E2024", "#1E2024", "#1E2024"], ink: "#E8EAED", soft: "#9AA0A6", line: "#3C4043",
+       disc: a.tintDark, discBorder: a.accentDark, center: a.accentDark, accent: a.accentDark, beadOff: "#3C4043"}
+    : {key: a.key, hero: ["#FFFFFF", "#FFFFFF", "#FFFFFF"], heroDark: ["#1E2024", "#1E2024", "#1E2024"], ink: "#1F1F1F", soft: "#5F6368", line: "#E8EAED",
+       disc: a.tint, discBorder: a.accent, center: a.deep, accent: a.accent, beadOff: "#E3E6EA"};
 }
 
 /** Name without the trailing "नाम" / "Naam", for compact chips. */

@@ -23,15 +23,15 @@ export function SectionTitle({title, sub}: {title: string; sub?: string}) {
 
 export function Button({label, onPress, small = false, quiet = false}: {label: string; onPress: () => void; small?: boolean; quiet?: boolean}) {
   const {c} = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({pressed}) => [s.button, small && s.buttonSmall, quiet && {backgroundColor: c.soft}, pressed && s.pressed]}>
-    <Text style={[s.buttonText, {color: quiet ? c.ink : "#201B42"}, small && {fontSize: 13}]}>{label}</Text>
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({pressed}) => [s.button, {backgroundColor: c.gold}, small && s.buttonSmall, quiet && {backgroundColor: c.soft}, pressed && s.pressed]}>
+    <Text style={[s.buttonText, {color: quiet ? c.ink : "#FFFFFF"}, small && {fontSize: 13}]}>{label}</Text>
   </Pressable>;
 }
 
 /** Visual on/off switch used at the end of setting rows (the whole row is the tap target). */
 export function Toggle({on}: {on: boolean}) {
   const {c, dark} = useTheme();
-  return <View importantForAccessibility="no-hide-descendants" style={{width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: on ? c.gold : (dark ? "#3A4560" : "#D9D2C7"), justifyContent: "center"}}>
+  return <View importantForAccessibility="no-hide-descendants" style={{width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: on ? c.gold : (dark ? "#5F6368" : "#C4C7C5"), justifyContent: "center"}}>
     <View style={{width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", alignSelf: on ? "flex-end" : "flex-start", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: {width: 0, height: 1}, elevation: 2}}/>
   </View>;
 }
@@ -46,9 +46,9 @@ export function ModalHeader({title, closeLabel, onClose}: {title: string; closeL
 }
 
 export function Chip({label, active, onPress}: {label: string; active?: boolean; onPress: () => void}) {
-  const {c} = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected: !!active}} onPress={onPress} style={({pressed}) => [s.chip, {backgroundColor: active ? c.ink : c.surface2, borderColor: active ? c.ink : c.line}, pressed && s.pressed]}>
-    <Text style={{color: active ? "#FFF8ED" : c.ink, fontSize: 13, fontWeight: "700"}}>{label}</Text>
+  const {c, dark} = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected: !!active}} onPress={onPress} style={({pressed}) => [s.chip, {backgroundColor: active ? c.soft : "transparent", borderColor: active ? c.soft : c.line}, pressed && s.pressed]}>
+    <Text style={{color: active ? (dark ? "#D2E3FC" : "#0B57D0") : c.ink, fontSize: 13, fontWeight: "700"}}>{label}</Text>
   </Pressable>;
 }
 

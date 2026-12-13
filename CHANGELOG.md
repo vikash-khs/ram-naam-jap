@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.11.0 — Modern look (December 2026)
+
+### Changed
+- **New Google Fit-style design.** Clean light-grey page with white cards (or dark grey in dark mode), Google blue as
+  the main colour, rounded pill buttons and tonal chips, and a blue highlight on the active tab. Jap is shown in blue
+  and dhyan in teal everywhere (rings, charts, calendar); goals met turn green. The meditation screen is teal; the
+  1-crore card and celebrations are blue.
+- The mala card is now white with a clean ring of beads in the chosen name's colour: saffron for Ram, yellow for
+  Radha, blue for the others. The page background no longer changes colour with the name.
+
+### Fixed
+- **Calendar:** dates and their numbers overlapped on phones, and empty days were filled with dots. Each date now has
+  a fixed-size cell showing only real values; today is highlighted and green means both goals were met.
+- **Cloud sync status:** when sync is pending, More → Account now shows the reason (for example a Firebase error
+  code) instead of a general message, so a stuck sync can be diagnosed.
+
 ## 1.10.0 — Trends and calendar (December 2026)
 
 ### New
