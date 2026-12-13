@@ -5,7 +5,7 @@ import * as path from "path";
  * Guards the English mode: every piece of Hindi text in the main screen must go through L("हिन्दी","English").
  * Only internal tab/state keys and a few deliberate words (logo, language name, Hindi greetings) are allowed.
  */
-const ALLOWED = ["साधना", "ध्यान", "वाणी", "प्रगति", "अधिक", "मानस", "महाराज जी", "हिन्दी", "राम", "सुप्रभात", "शुभ दोपहर", "शुभ संध्या", "शुभ रात्रि"];
+const ALLOWED = ["साधना", "ध्यान", "वाणी", "प्रगति", "अधिक", "ट्रेंड", "मानस", "महाराज जी", "हिन्दी", "राम", "सुप्रभात", "शुभ दोपहर", "शुभ संध्या", "शुभ रात्रि"];
 
 function stripLCalls(src: string): string {
   let out = "";

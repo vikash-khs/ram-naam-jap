@@ -36,6 +36,7 @@ import {getInstallId} from "./services/installId";
 import {withTimeout} from "./core/timeout";
 import {GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
 import {s} from "./ui/styles";
+import TrendsScreen from "./ui/TrendsScreen";
 import {ActivityRing, Button, Card, Chip, ModalHeader, SectionTitle, Toggle} from "./ui/components";
 import {settle, writerFor} from "./core/ledger";
 import {historyMonths, achievements, type Achievement} from "./core/history";
@@ -906,7 +907,7 @@ function AppShell(){
   const navItems=[
     {key:"साधना",icon:"flower",symbol:"राम",label:L("साधना","Jap")},
         {key:"ध्यान",icon:"moon",symbol:"☾",label:L("ध्यान","Meditate")},
-    {key:"वाणी",icon:"book",symbol:"❖",label:L("वाणी","Wisdom")},
+    {key:"ट्रेंड",icon:"trending-up",symbol:"↗",label:L("ट्रेंड्स","Trends")},
     {key:"प्रगति",icon:"stats-chart",symbol:"◉",label:L("प्रगति","Progress")},
     {key:"अधिक",icon:"person-circle",symbol:"⋯",label:L("अधिक","More")}
   ];
@@ -1104,7 +1105,11 @@ function AppShell(){
 
       </>}
 
+      {tab==="ट्रेंड"&&<TrendsScreen language={data.language} days={data.days} sessions={data.sessions} todayKey={data.todayKey} todayJap={data.todayJap} todayNote={data.note} malaSize={data.malaSize||108}
+        japGoal={data.trendJapGoal} dhyanGoal={data.dhyanGoal} setJapGoal={n=>setData(d=>({...d,trendJapGoal:n}))} setDhyanGoal={n=>setData(d=>({...d,dhyanGoal:n}))}/>}
+
       {tab==="वाणी"&&<>
+        <Pressable accessibilityRole="button" accessibilityLabel={L("अधिक पर वापस","Back to More")} onPress={()=>setTab("अधिक")} hitSlop={10} style={{flexDirection:"row",alignItems:"center",gap:4,marginBottom:8}}><Ionicons name="chevron-back" size={20} color={c.ink}/><Text style={{color:c.ink,fontWeight:"700"}}>{L("अधिक","More")}</Text></Pressable>
         <SectionTitle title={L("नाम की वाणी","Words on the Name")} sub={L("रामचरितमानस • संत-वचन • स्मरण","Ramcharitmanas • words of saints • remembrance")}/>
         <View style={s.chipsRow}>
           <Chip label={L("रामचरितमानस","Ramcharitmanas")} active={voiceTab==="मानस"} onPress={()=>setVoiceTab("मानस")}/>
@@ -1323,6 +1328,9 @@ function AppShell(){
       </>}
 
       {tab==="अधिक"&&<>
+        <Pressable accessibilityRole="button" accessibilityLabel={L("वाणी खोलें: रामचरितमानस और संत-वचन","Open Wisdom: Ramcharitmanas and words of saints")} onPress={()=>setTab("वाणी")} style={({pressed})=>[s.journeyLink,{backgroundColor:c.surface,borderColor:c.line,marginBottom:14},pressed&&s.pressed]}>
+          <Ionicons name="book-outline" size={22} color={c.gold}/><View style={{flex:1}}><Text style={[s.journeyLinkTitle,{color:c.ink}]}>{L("वाणी","Wisdom")}</Text><Text style={[s.journeyLinkSub,{color:c.muted}]}>{L("रामचरितमानस • प्रेमानंद जी महाराज के भाव","Ramcharitmanas • Premanand Ji's teachings")}</Text></View><Ionicons name="chevron-forward" size={18} color={c.muted}/>
+        </Pressable>
         <SectionTitle title={L("आपकी निजी साधना","Your personal sadhana")} sub={L("नोट्स • स्मृतियाँ • प्राथमिकताएँ","Notes • memories • preferences")}/>
         <Card><SectionTitle title={L("आज का मनन","Today's reflection")} sub={L("अपने विचार लिखें — अपने लिए","Write your thoughts — for yourself")}/>
           <TextInput accessibilityLabel={L("आज का मनन, निजी नोट","Today's reflection, private note")} multiline value={data.note} onChangeText={note=>setData(d=>({...d,note}))}
@@ -1418,7 +1426,8 @@ function AppShell(){
     </View>}
     {!data.distractionFree&&<View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
       {navItems.map(item=>{
-        const active=tab===item.key;
+        // Wisdom now opens from More, so More stays highlighted while reading it.
+        const active=tab===item.key||(item.key==="अधिक"&&tab==="वाणी");
         return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:active}} onPress={()=>selectTab(item.key)} style={s.navItem}>
           <View style={[s.navIconWrap,active&&{backgroundColor:dark?"rgba(246,200,121,0.16)":"#F5E8D8"}]}>
             <Ionicons name={(active?item.icon:item.icon+"-outline") as React.ComponentProps<typeof Ionicons>["name"]} size={21} color={active?(dark?c.gold:"#B8741F"):c.muted}/>
