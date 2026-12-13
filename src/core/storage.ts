@@ -4,6 +4,7 @@ import {isNaamId, cleanCustomNaam, normalizeNaamTotals} from "./naams";
 import {normalizeMeditationTone, normalizeMalaTone, type MeditationTone, type MalaTone} from "./tones";
 import {normalizeHapticStrength, type HapticStrength} from "./haptics";
 import {normalizeNiyam, type Niyam} from "./mahima";
+import {normalizeJapGoal} from "./trends";
 import {normalizeJapSessions, normalizeRunningJapSession, type JapSessionRecord, type RunningJapSession} from "./japSession";
 import {cleanBase, cleanEntries, cleanStamp, isWriterId, newWriterId, type LedgerBase, type LedgerEntry, type LedgerStamp} from "./ledger";
 export type DayRecord = {date:string;jap:number;malas:number;note:string;milestones:number[];sec?:number};
@@ -25,6 +26,8 @@ export type AppData = {
   japSession:RunningJapSession|null;japSessions:JapSessionRecord[];
   /** Naam-mahima reminders every 2 hours (6 am–10 pm), and the daily niyam (e.g. 10,000 jap for 30 days). */
   mahimaReminders:boolean;niyam:Niyam|null;
+  /** Daily jap goal used by Trends (at least 10,000). Dhyan goal is `dhyanGoal`. */
+  trendJapGoal:number;
   ledger?:Record<string,LedgerEntry>;ledgerBase?:LedgerBase;ledgerStamp?:LedgerStamp|null;ledgerWriter?:string;
 };
 const KEY="ram-naam-jap-v1";
@@ -39,7 +42,7 @@ export const initialData=(date:string):AppData=>({
   chantSecToday:0,lastTapAt:0,weeklySummary:true,
   hapticStrength:"light",showVerse:true,
   japSession:null,japSessions:[],
-  mahimaReminders:true,niyam:null,
+  mahimaReminders:true,niyam:null,trendJapGoal:10_000,
   ledgerWriter:newWriterId()
 });
 export function normalizeData(value:unknown,fallback:AppData):AppData{
@@ -96,6 +99,7 @@ export function normalizeData(value:unknown,fallback:AppData):AppData{
     japSession:normalizeRunningJapSession(raw.japSession),
     mahimaReminders:typeof raw.mahimaReminders==="boolean"?raw.mahimaReminders:true,
     niyam:normalizeNiyam(raw.niyam),
+    trendJapGoal:normalizeJapGoal(raw.trendJapGoal),
     japSessions:normalizeJapSessions(raw.japSessions),
     // Ledger fields are cleaned but never created here: a copy without a ledger must stay a "floor" when merged.
     ...(raw.ledger!==undefined?{ledger:cleanEntries(raw.ledger)}:{}),

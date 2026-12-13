@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.10.0 — Trends and calendar (December 2026)
+
+### New
+- **Trends tab** (like Google Fit): choose your daily goals — dhyan 12, 24, 48, 60, 72, 84 or 120 minutes, and jap of
+  at least 10,000 (10,000 / 21,600 / 50,000 / 1,00,000). See each week (Mon–Sun) and month as bar charts with the goal
+  line, totals, daily average, days the goal was met, and the change from the week or month before. Go back to
+  earlier weeks and months.
+- **Calendar:** every date shows that day's jap and dhyan minutes; green means both goals were met. Tap a date to see
+  jap, malas, dhyan time, sessions and your note.
+
+### Changed
+- The bottom bar is now Jap · Meditate · Trends · Progress · More. **Wisdom** moved into More (first item), with a
+  back button; nothing in it was removed.
+
 ## 1.9.1 — Faster start (December 2026)
 
 ### Fixed
