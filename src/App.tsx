@@ -33,6 +33,7 @@ import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
 import {getInstallId} from "./services/installId";
+import {withTimeout} from "./core/timeout";
 import {GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
 import {s} from "./ui/styles";
 import {ActivityRing, Button, Card, Chip, ModalHeader, SectionTitle, Toggle} from "./ui/components";
@@ -275,7 +276,9 @@ function AppShell(){
   // Naam-mahima reminders every 2 hours (6 am–10 pm); a week is scheduled ahead and topped up each day the app opens.
   useEffect(()=>{
     if(!ready||!notifReady)return;
-    (async()=>{try{if(data.mahimaReminders)await scheduleMahimaReminders(data.language);else await cancelMahimaReminders();}catch{}})();
+    // Wait a few seconds after opening so scheduling never competes with the first taps.
+    const t=setTimeout(()=>{void (async()=>{try{if(data.mahimaReminders)await scheduleMahimaReminders(data.language);else await cancelMahimaReminders();}catch{}})();},4000);
+    return()=>clearTimeout(t);
   },[ready,notifReady,data.mahimaReminders,data.language,data.todayKey]);
   // Niyam: evening reminders at 6 pm and 8 pm while today's target is not met.
   const niyamMet=!!data.niyam&&data.todayJap>=data.niyam.target;
@@ -343,7 +346,9 @@ function AppShell(){
       void (async()=>{
         // If this Google account was deleted on another device, discard its
         // cached jap data before allowing the home screen to render.
-        const deletedAt=await getAccountDeletionMarker(user.uid);
+        // Don't hold the home screen on the network: if the check is slow, open now. The realtime deletion listener
+        // below still clears this phone's copy if the account turns out to have been deleted.
+        const deletedAt=await withTimeout(getAccountDeletionMarker(user.uid),2500,null);
         if(deletedAt!==null){
           const createdAt=Date.parse(user.metadata.creationTime||"");
           // An old token from a deleted account must never recreate its cloud profile.

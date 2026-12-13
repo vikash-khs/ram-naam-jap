@@ -10,7 +10,7 @@ import {
   signOut,
   type User
 } from "firebase/auth";
-import {getFirestore} from "firebase/firestore";
+import {getFirestore, initializeFirestore} from "firebase/firestore";
 import {googleAuthResponseMessage} from "../core/googleAuthMessages";
 // @ts-ignore Firebase exposes this only from its React Native runtime entry point; shared .d.ts omits it.
 import {getReactNativePersistence} from "firebase/auth";
@@ -49,7 +49,14 @@ if(firebaseApp){
   }
 }
 export const auth=authInstance;
-export const db=firebaseApp?getFirestore(firebaseApp):null;
+// React Native has no browser streaming transport; long polling avoids the slow "is the connection streaming?" probe
+// that can delay the first Firestore read by many seconds on some phones and networks.
+function makeDb(){
+  if(!firebaseApp)return null;
+  try{return initializeFirestore(firebaseApp,{experimentalForceLongPolling:true});}
+  catch{return getFirestore(firebaseApp);} // already initialised (fast refresh)
+}
+export const db=makeDb();
 
 if(firebaseConfigured){
   // Explicit Web client ID lets Android use the native Credential Manager flow
