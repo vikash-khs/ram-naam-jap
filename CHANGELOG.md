@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.12.0 — Google Fit dark mode and activity screens (December 2026)
+
+### Changed
+- **Trends laid out like Google Fit.** Today's double ring (dhyan minutes outside in teal, jap inside in blue) with the
+  numbers in the middle; malas, sessions and this week's jap underneath; "Your daily goals" with a mini ring for each of
+  the last 7 days and a tick on days both goals were met; "Your weekly target" with progress bars for jap and dhyan.
+- **My activity with Day / Week / Month tabs.** Week: bars with a tick on every day that met the goal, a dashed goal
+  line and a day-by-day list. Month: a calendar where each date's bubble grows with that day's minutes or jap, and
+  weekly totals below. A Dhyan min / Jap switch chooses what the charts show. Tapping a bar, row or date opens that day.
+- **Lighter typography.** Google Sans Regular for almost all text and Medium for emphasis, as in Google Fit.
+- **Dark mode matches Google Fit**: #202124 page, #2A2B2F cards, Fit's teal (#00D9B1) and blue (#6E9CF7).
+- Goal chips moved behind the edit button on the weekly target card.
+- Adds react-native-svg for the rings.
+
 ## 1.11.0 — Modern look (December 2026)
 
 ### Changed

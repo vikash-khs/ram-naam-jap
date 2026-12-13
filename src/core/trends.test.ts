@@ -1,4 +1,4 @@
-import {calendarGrid, changePct, compactJap, minutesByDay, monthTrend, normalizeJapGoal, weekStart, weekTrend} from "./trends";
+import {lastNDays, weeksOfMonth, calendarGrid, changePct, compactJap, minutesByDay, monthTrend, normalizeJapGoal, weekStart, weekTrend} from "./trends";
 
 const at = (k: string, h = 7) => new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)), h).getTime();
 const rec = (date: string, jap: number, note = "") => ({date, jap, malas: 0, note, milestones: []});
@@ -58,5 +58,17 @@ describe("trends", () => {
     expect([950, 1_250, 10_800, 1_05_000].map(compactJap)).toEqual(["950", "1.2k", "10k", "1L"]);
     expect(normalizeJapGoal(500)).toBe(10_000);
     expect(normalizeJapGoal(21_600)).toBe(21_600);
+  });
+  it("lists the last 7 days ending today", () => {
+    const d = lastNDays(inp, goals, 7);
+    expect(d.map(x => x.date)).toEqual(["2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13"]);
+    expect(d[0].japMet && d[0].dhyanMet).toBe(true);
+    expect(d[6].jap).toBe(4_000);
+  });
+  it("sums a month's days by week, newest first, skipping future days", () => {
+    const w = weeksOfMonth(monthTrend(inp, goals, 0).days);
+    expect(w[0]).toEqual({start: "2026-12-07", end: "2026-12-13", jap: 46_399, minutes: 108});
+    expect(w[1].start).toBe("2026-11-30");
+    expect(w.length).toBe(2);
   });
 });
