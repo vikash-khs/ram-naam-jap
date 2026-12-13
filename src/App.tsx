@@ -57,8 +57,6 @@ const syncErrorCode=(e:unknown)=>{const x=e as {code?:string;message?:string};re
 // Each weight is loaded from its own file: importing the package index would also bundle four unused italic fonts (~8 MB).
 const GoogleSans_400Regular=require("@expo-google-fonts/google-sans/400Regular/GoogleSans_400Regular.ttf");
 const GoogleSans_500Medium=require("@expo-google-fonts/google-sans/500Medium/GoogleSans_500Medium.ttf");
-const GoogleSans_600SemiBold=require("@expo-google-fonts/google-sans/600SemiBold/GoogleSans_600SemiBold.ttf");
-const GoogleSans_700Bold=require("@expo-google-fonts/google-sans/700Bold/GoogleSans_700Bold.ttf");
 
 const durations=[12,24,36,48,60,120,240,360];
 type Running={start:number;planned:number;pausedAt:number|null;elapsedBefore:number;startedAt?:number};
@@ -144,7 +142,7 @@ function AppShell(){
   const remoteDeletionRef=useRef(false);
   const network=useNetInfo();
   const online=network.isConnected===true&&network.isInternetReachable!==false;
-  const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular,GoogleSans_400Regular,GoogleSans_500Medium,GoogleSans_600SemiBold,GoogleSans_700Bold,...Ionicons.font});
+  const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular,GoogleSans_400Regular,GoogleSans_500Medium,...Ionicons.font});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
   const th=naamTheme(data.naam,dark);
   // A soft page tint follows the chosen name in light mode (saffron for Ram, yellow for Radha).

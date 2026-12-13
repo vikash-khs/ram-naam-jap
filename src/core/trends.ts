@@ -111,3 +111,22 @@ export function compactJap(n: number): string {
   if (n < 1_00_000) return (n < 10_000 ? (Math.floor(n / 100) / 10).toFixed(1).replace(/\.0$/, "") : String(Math.floor(n / 1000))) + "k";
   return (Math.floor(n / 10_000) / 10).toFixed(1).replace(/\.0$/, "") + "L";
 }
+
+/** The last `n` days ending today (oldest first), for the "your daily goals" row on the summary. */
+export function lastNDays(inp: Inputs, goals: Goals, n: number): DayStat[] {
+  const stat = makeDayStat(inp, goals, minutesByDay(inp.sessions));
+  return Array.from({length: n}, (_, i) => stat(addDays(inp.todayKey, i - n + 1)));
+}
+
+/** Weekly sums (Mon–Sun) of the weeks that touch a month, newest first, for the list under the month calendar. */
+export function weeksOfMonth(days: DayStat[]): {start: string; end: string; jap: number; minutes: number}[] {
+  const out = new Map<string, {start: string; end: string; jap: number; minutes: number}>();
+  for (const d of days) {
+    if (d.future) continue;
+    const s = weekStart(d.date);
+    const cur = out.get(s) || {start: s, end: addDays(s, 6), jap: 0, minutes: 0};
+    cur.jap += d.jap; cur.minutes += d.minutes;
+    out.set(s, cur);
+  }
+  return [...out.values()].sort((a, b) => (a.start < b.start ? 1 : -1));
+}

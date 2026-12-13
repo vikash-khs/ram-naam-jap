@@ -8,17 +8,16 @@ import {StyleSheet, Text as RNText, TextInput as RNTextInput, type TextInputProp
  */
 export const FONT_FILES = {
   GoogleSans_400Regular: "GoogleSans_400Regular",
-  GoogleSans_500Medium: "GoogleSans_500Medium",
-  GoogleSans_600SemiBold: "GoogleSans_600SemiBold",
-  GoogleSans_700Bold: "GoogleSans_700Bold"
+  GoogleSans_500Medium: "GoogleSans_500Medium"
 } as const;
 
+/**
+ * Google Fit sets almost everything in Google Sans Regular, with Medium only for emphasis, which gives its light,
+ * airy look. So heavier weights asked for by a style (600–900, "bold") are drawn in Medium, everything else in Regular.
+ */
 export function familyFor(weight: unknown): string {
   const w = weight === "bold" ? 700 : weight === "normal" || weight == null ? 400 : Number(weight) || 400;
-  if (w >= 700) return FONT_FILES.GoogleSans_700Bold;
-  if (w >= 600) return FONT_FILES.GoogleSans_600SemiBold;
-  if (w >= 500) return FONT_FILES.GoogleSans_500Medium;
-  return FONT_FILES.GoogleSans_400Regular;
+  return w >= 600 ? FONT_FILES.GoogleSans_500Medium : FONT_FILES.GoogleSans_400Regular;
 }
 
 /** Styles that set their own fontFamily (e.g. the scripture serif) are left untouched. */

@@ -19,15 +19,15 @@ export const light: Palette = {
 };
 
 export const night: Palette = {
-  bg: "#111318", surface: "#1E2024", surface2: "#26282C", ink: "#E8EAED", muted: "#9AA0A6",
-  line: "#3C4043", gold: "#8AB4F8", accent: "#FCAD70", soft: "#1F2A3C", heroText: "#FFFFFF", nav: "#1A1C20"
+  bg: "#202124", surface: "#2A2B2F", surface2: "#35363A", ink: "#E8EAED", muted: "#9AA0A6",
+  line: "#3C4043", gold: "#8AB4F8", accent: "#FCAD70", soft: "#2E3A4E", heroText: "#FFFFFF", nav: "#2A2B2F"
 };
 
-/** Data colours, as in Google Fit: jap (blue) and dhyan (teal); green when a goal is met. */
+/** Data colours, as in Google Fit: jap (blue) and dhyan (teal); a goal met shows green (light) or a teal check (dark, as Fit does). */
 export const DATA = {
-  jap: "#1A73E8", japDark: "#8AB4F8",
-  dhyan: "#12A4AF", dhyanDark: "#4FD1D9",
-  met: "#1E8E3E", metDark: "#81C995"
+  jap: "#1A73E8", japDark: "#6E9CF7",
+  dhyan: "#12A4AF", dhyanDark: "#00D9B1",
+  met: "#1E8E3E", metDark: "#00D9B1"
 } as const;
 
 /** Colours for the current settings: night or light, high contrast, and the chosen name's light-mode page tint. */

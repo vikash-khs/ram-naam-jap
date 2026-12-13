@@ -1,12 +1,17 @@
 import React, {useMemo, useState} from "react";
 import {Pressable, View} from "react-native";
+import Svg, {Circle} from "react-native-svg";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {Text} from "../components/AppText";
 import {en} from "../core/calculations";
-import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, calendarGrid, changePct, compactJap, monthTrend, weekTrend, type DayStat} from "../core/trends";
-import {Card, Chip, SectionTitle} from "./components";
+import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, addDays, calendarGrid, compactJap, lastNDays, monthTrend, weekTrend, weeksOfMonth, type DayStat} from "../core/trends";
+import {Card, Chip} from "./components";
 import {DATA, useTheme} from "./theme";
 
+/**
+ * Trends, laid out like Google Fit: a summary (today's double ring, last 7 days, weekly target) and "My activity"
+ * with Day / Week / Month tabs. Outer ring and teal = dhyan minutes; inner ring and blue = jap.
+ */
 type Props = {
   language: "hi" | "en";
   days: Record<string, {jap: number; note?: string} | undefined>;
@@ -15,188 +20,307 @@ type Props = {
   japGoal: number; dhyanGoal: number;
   setJapGoal: (n: number) => void; setDhyanGoal: (n: number) => void;
 };
+type Metric = "dhyan" | "jap";
 
 const parse = (k: string) => new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)));
 
-/** Simple bar chart drawn with views: one bar per day, a dashed goal line, goal-met bars in green. */
-function Bars({values, goal, color, labels, highlight, height = 120, accessibilityLabel}: {
-  values: number[]; goal: number; color: string; labels: string[]; highlight?: number; height?: number; accessibilityLabel: string;
-}) {
-  const {c, dark} = useTheme();
-  const MET_COLOR = dark ? DATA.metDark : DATA.met;
-  const max = Math.max(goal * 1.15, ...values, 1);
-  const goalY = Math.round((goal / max) * height);
-  const thin = values.length > 10;
-  return <View accessible accessibilityLabel={accessibilityLabel}>
-    <View style={{height, flexDirection: "row", alignItems: "flex-end", gap: thin ? 2 : 8}}>
-      <View pointerEvents="none" style={{position: "absolute", left: 0, right: 0, bottom: goalY, borderTopWidth: 1, borderStyle: "dashed", borderColor: c.muted, opacity: 0.6}}/>
-      {values.map((v, i) => <View key={i} style={{flex: 1, height: Math.max(v > 0 ? 3 : 0, Math.round((v / max) * height)), borderRadius: thin ? 3 : 999, backgroundColor: v >= goal ? MET_COLOR : color, opacity: 1}}/>)}
+/** One progress ring: a faint full track and a coloured arc from 12 o'clock, with round ends. */
+function Ring({size, stroke, progress, color, track}: {size: number; stroke: number; progress: number; color: string; track: string}) {
+  const r = (size - stroke) / 2;
+  const len = 2 * Math.PI * r;
+  const p = Math.max(0, Math.min(1, progress));
+  return <Svg width={size} height={size} style={{position: "absolute"}}>
+    <Circle cx={size / 2} cy={size / 2} r={r} stroke={track} strokeWidth={stroke} fill="none"/>
+    {p > 0 && <Circle cx={size / 2} cy={size / 2} r={r} stroke={color} strokeWidth={stroke} fill="none" strokeLinecap="round"
+      strokeDasharray={`${Math.max(0.001, len * p)} ${len}`} transform={`rotate(-90 ${size / 2} ${size / 2})`}/>}
+  </Svg>;
+}
+
+/** Google Fit's two rings: dhyan outside, jap inside. */
+function DoubleRing({size, dhyan, jap, children}: {size: number; dhyan: number; jap: number; children?: React.ReactNode}) {
+  const {dark} = useTheme();
+  const stroke = Math.max(3, Math.round(size * 0.055));
+  const gap = Math.round(stroke * 0.55);
+  const inner = size - 2 * (stroke + gap);
+  const teal = dark ? DATA.dhyanDark : DATA.dhyan;
+  const blue = dark ? DATA.japDark : DATA.jap;
+  return <View style={{width: size, height: size, alignItems: "center", justifyContent: "center"}}>
+    <Ring size={size} stroke={stroke} progress={dhyan} color={teal} track={dark ? "rgba(0,217,177,0.16)" : "rgba(18,164,175,0.14)"}/>
+    <View style={{position: "absolute", left: stroke + gap, top: stroke + gap}}>
+      <Ring size={inner} stroke={stroke} progress={jap} color={blue} track={dark ? "rgba(110,156,247,0.18)" : "rgba(26,115,232,0.12)"}/>
     </View>
-    <View style={{flexDirection: "row", gap: thin ? 2 : 8, marginTop: 6}}>
-      {labels.map((l, i) => <Text key={i} numberOfLines={1} style={{flex: 1, textAlign: "center", fontSize: thin ? 9 : 11, color: highlight === i ? c.ink : c.muted, fontWeight: highlight === i ? "700" : "500"}}>{l}</Text>)}
-    </View>
+    {children}
   </View>;
 }
 
-function Stat({value, label, sub}: {value: string; label: string; sub?: string}) {
+function Pager({title, sub, onPrev, onNext, canNext, prevLabel, nextLabel}: {title: string; sub?: React.ReactNode; onPrev: () => void; onNext: () => void; canNext: boolean; prevLabel: string; nextLabel: string}) {
   const {c} = useTheme();
-  return <View style={{flex: 1, minWidth: 90}}>
-    <Text style={{color: c.ink, fontSize: 20, fontWeight: "700"}}>{value}</Text>
-    <Text style={{color: c.muted, fontSize: 12, marginTop: 2}}>{label}</Text>
-    {!!sub && <Text style={{color: c.muted, fontSize: 11, marginTop: 1}}>{sub}</Text>}
+  return <View style={{flexDirection: "row", alignItems: "center", marginBottom: 14}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={prevLabel} onPress={onPrev} hitSlop={12} style={{padding: 6}}><Ionicons name="chevron-back" size={24} color={c.muted}/></Pressable>
+    <View style={{flex: 1, alignItems: "center"}}>
+      <Text accessibilityRole="header" style={{color: c.ink, fontSize: 20}}>{title}</Text>
+      {sub}
+    </View>
+    <Pressable accessibilityRole="button" accessibilityLabel={nextLabel} accessibilityState={{disabled: !canNext}} disabled={!canNext} onPress={onNext} hitSlop={12} style={{padding: 6, opacity: canNext ? 1 : 0.25}}><Ionicons name="chevron-forward" size={24} color={c.muted}/></Pressable>
   </View>;
 }
 
-function Pager({title, onPrev, onNext, canNext, prevLabel, nextLabel}: {title: string; onPrev: () => void; onNext: () => void; canNext: boolean; prevLabel: string; nextLabel: string}) {
+/** Week bars, Fit style: gridline at the top value, dashed goal line labelled on the right, a tick on every bar that met the goal. */
+function WeekBars({values, goal, color, labels, highlight, onPick, a11y}: {values: number[]; goal: number; color: string; labels: string[]; highlight?: number; onPick: (i: number) => void; a11y: string}) {
   const {c} = useTheme();
-  return <View style={{flexDirection: "row", alignItems: "center", marginBottom: 12}}>
-    <Pressable accessibilityRole="button" accessibilityLabel={prevLabel} onPress={onPrev} hitSlop={12} style={{padding: 6}}><Ionicons name="chevron-back" size={22} color={c.ink}/></Pressable>
-    <Text accessibilityRole="header" style={{flex: 1, textAlign: "center", color: c.ink, fontSize: 16, fontWeight: "700"}}>{title}</Text>
-    <Pressable accessibilityRole="button" accessibilityLabel={nextLabel} accessibilityState={{disabled: !canNext}} disabled={!canNext} onPress={onNext} hitSlop={12} style={{padding: 6, opacity: canNext ? 1 : 0.25}}><Ionicons name="chevron-forward" size={22} color={c.ink}/></Pressable>
+  const H = 170;
+  const top = Math.max(goal, ...values, 1);
+  const y = (v: number) => Math.round((v / top) * H);
+  const lbl = (v: number) => (v >= 1000 ? compactJap(v) : String(v));
+  return <View accessible accessibilityLabel={a11y}>
+    <View style={{flexDirection: "row"}}>
+      <View style={{flex: 1, height: H + 14, justifyContent: "flex-end"}}>
+        <View pointerEvents="none" style={{position: "absolute", left: 0, right: 0, bottom: y(top), borderTopWidth: 1, borderColor: c.line}}/>
+        <View pointerEvents="none" style={{position: "absolute", left: 0, right: 0, bottom: y(goal), borderTopWidth: 1.5, borderStyle: "dashed", borderColor: color, opacity: 0.7}}/>
+        <View style={{flexDirection: "row", alignItems: "flex-end", height: H, borderBottomWidth: 3, borderColor: c.line}}>
+          {values.map((v, i) => <Pressable key={i} onPress={() => onPick(i)} style={{flex: 1, alignItems: "center", justifyContent: "flex-end", height: H}}>
+            <View style={{width: 22, height: Math.max(v > 0 ? 3 : 0, y(v)), backgroundColor: color, borderTopLeftRadius: 3, borderTopRightRadius: 3, alignItems: "center"}}>
+              {v >= goal && v > 0 && <Ionicons name="checkmark" size={16} color={c.bg} style={{marginTop: 1}}/>}
+            </View>
+          </Pressable>)}
+        </View>
+      </View>
+      <View style={{width: 42, height: H + 14}}>
+        <Text style={{position: "absolute", bottom: y(top) - 8, left: 6, color: c.muted, fontSize: 12}}>{lbl(top)}</Text>
+        {Math.abs(y(top) - y(goal)) > 16 && <Text style={{position: "absolute", bottom: y(goal) - 8, left: 6, color, fontSize: 12}}>{lbl(goal)}</Text>}
+      </View>
+    </View>
+    <View style={{flexDirection: "row", marginRight: 42, marginTop: 6}}>
+      {labels.map((l, i) => <Text key={i} numberOfLines={1} style={{flex: 1, textAlign: "center", fontSize: 13, color: highlight === i ? c.ink : c.muted}}>{l}</Text>)}
+    </View>
   </View>;
 }
 
 export default function TrendsScreen(p: Props) {
   const {c, dark} = useTheme();
-  const JAP_COLOR = dark ? DATA.japDark : DATA.jap;
-  const DHYAN_COLOR = dark ? DATA.dhyanDark : DATA.dhyan;
-  const MET_COLOR = dark ? DATA.metDark : DATA.met;
+  const TEAL = dark ? DATA.dhyanDark : DATA.dhyan;
+  const BLUE = dark ? DATA.japDark : DATA.jap;
+  const MET = dark ? DATA.metDark : DATA.met;
   const hi = p.language === "hi";
   const L = (h: string, e: string) => (hi ? h : e);
   const locale = hi ? "hi-IN" : "en-IN";
-  const [view, setView] = useState<"week" | "month" | "calendar">("week");
+  const [view, setView] = useState<"day" | "week" | "month">("week");
+  const [metric, setMetric] = useState<Metric>("dhyan");
+  const [dayKey, setDayKey] = useState(p.todayKey);
   const [weekOffset, setWeekOffset] = useState(0);
   const [monthOffset, setMonthOffset] = useState(0);
-  const [picked, setPicked] = useState<string | null>(null);
+  const [editGoals, setEditGoals] = useState(false);
   const goals = useMemo(() => ({jap: p.japGoal, dhyan: p.dhyanGoal}), [p.japGoal, p.dhyanGoal]);
   const inp = useMemo(() => ({days: p.days, sessions: p.sessions, todayKey: p.todayKey, todayJap: p.todayJap, todayNote: p.todayNote}), [p.days, p.sessions, p.todayKey, p.todayJap, p.todayNote]);
   const week = useMemo(() => weekTrend(inp, goals, weekOffset), [inp, goals, weekOffset]);
+  const thisWeek = useMemo(() => weekTrend(inp, goals, 0), [inp, goals]);
   const month = useMemo(() => monthTrend(inp, goals, monthOffset), [inp, goals, monthOffset]);
+  const last7 = useMemo(() => lastNDays(inp, goals, 7), [inp, goals]);
+  const today = last7[6];
 
-  const fmtDay = (k: string, opts: Intl.DateTimeFormatOptions) => parse(k).toLocaleDateString(locale, opts);
-  const change = (now: number, before: number) => {
-    const pct = changePct(now, before);
-    return pct === null ? undefined : (pct >= 0 ? "▲ " : "▼ ") + Math.abs(pct) + "% " + L("पिछली बार से", "vs previous");
-  };
-  const minLabel = (m: number) => (m >= 60 ? Math.floor(m / 60) + L(" घं ", "h ") + (m % 60 ? (m % 60) + L(" मि", "m") : "") : m + L(" मिनट", " min")).trim();
+  const fmt = (k: string, o: Intl.DateTimeFormatOptions) => parse(k).toLocaleDateString(locale, o);
+  const range = (a: string, b: string) => fmt(a, {day: "numeric"}) + "–" + fmt(b, {day: "numeric", month: "long"});
+  const mins = (m: number) => en(m) + L(" मिनट", " min");
+  const val = (d: DayStat) => (metric === "dhyan" ? d.minutes : d.jap);
+  const goalOf = metric === "dhyan" ? p.dhyanGoal : p.japGoal;
+  const color = metric === "dhyan" ? TEAL : BLUE;
+  const metLabel = (d: DayStat) => (metric === "dhyan" ? d.dhyanMet : d.japMet);
+  const valueText = (v: number) => (metric === "dhyan" ? mins(v) + L(" ध्यान", " dhyan") : en(v) + L(" जाप", " jap"));
+  const openDay = (k: string) => {setDayKey(k); setView("day");};
 
-  const goalsCard = <Card>
-    <SectionTitle title={L("आपके रोज़ के लक्ष्य", "Your daily goals")} sub={L("ट्रेंड्स इन्हीं से तुलना करते हैं", "Trends compare every day with these")}/>
-    <Text style={{color: c.ink, fontWeight: "700", marginBottom: 8}}>{L("ध्यान", "Dhyan (meditation)")}</Text>
-    <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14}}>
-      {DHYAN_GOAL_CHOICES.map(m => <Chip key={m} label={m + L(" मिनट", " min")} active={p.dhyanGoal === m} onPress={() => p.setDhyanGoal(m)}/>)}
+  /* ---------- Summary (Fit home) ---------- */
+  const summary = <>
+    <View style={{alignItems: "center", marginTop: 4}}>
+      <DoubleRing size={250} dhyan={today.minutes / p.dhyanGoal} jap={today.jap / p.japGoal}>
+        <View accessible accessibilityLabel={L("आज: ", "Today: ") + mins(today.minutes) + L(" ध्यान, ", " dhyan, ") + en(today.jap) + L(" जाप", " jap")} style={{alignItems: "center"}}>
+          <Text style={{color: TEAL, fontSize: 64, lineHeight: 70}}>{today.minutes}</Text>
+          <Text style={{color: BLUE, fontSize: 34, lineHeight: 40}}>{en(today.jap)}</Text>
+        </View>
+      </DoubleRing>
+      <View style={{flexDirection: "row", gap: 26, marginTop: 18}}>
+        <View style={{flexDirection: "row", alignItems: "center", gap: 6}}><Ionicons name="timer-outline" size={20} color={TEAL}/><Text style={{color: c.ink, fontSize: 18}}>{L("ध्यान मिनट", "Dhyan min")}</Text></View>
+        <View style={{flexDirection: "row", alignItems: "center", gap: 6}}><Ionicons name="ellipse-outline" size={18} color={BLUE}/><Text style={{color: c.ink, fontSize: 18}}>{L("जाप", "Jap")}</Text></View>
+      </View>
+      <View style={{flexDirection: "row", alignSelf: "stretch", marginTop: 22, marginBottom: 18}}>
+        {[[en(Math.floor(today.jap / Math.max(1, p.malaSize))), L("माला", "Malas")], [String(today.sessions), L("सत्र", "Sessions")], [compactJap(thisWeek.totalJap), L("इस सप्ताह", "This week")]].map(([v, l]) =>
+          <View key={l} style={{flex: 1, alignItems: "center"}}>
+            <Text style={{color: BLUE, fontSize: 28}}>{v}</Text>
+            <Text style={{color: c.ink, fontSize: 16, marginTop: 2}}>{l}</Text>
+          </View>)}
+      </View>
     </View>
-    <Text style={{color: c.ink, fontWeight: "700", marginBottom: 8}}>{L("जाप (कम से कम 10,000)", "Jap (at least 10,000)")}</Text>
-    <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
-      {JAP_GOAL_CHOICES.map(n => <Chip key={n} label={en(n)} active={p.japGoal === n} onPress={() => p.setJapGoal(n)}/>)}
-    </View>
-  </Card>;
 
-  const weekLabels = week.days.map(d => fmtDay(d.date, {weekday: "narrow"}));
+    <Card>
+      <Pressable accessibilityRole="button" onPress={() => setView("week")}>
+        <View style={{flexDirection: "row", alignItems: "center"}}>
+          <Text style={{flex: 1, color: c.ink, fontSize: 21}}>{L("आपके रोज़ के लक्ष्य", "Your daily goals")}</Text>
+          <Ionicons name="chevron-forward" size={22} color={c.ink}/>
+        </View>
+        <Text style={{color: c.muted, fontSize: 15, marginTop: 4}}>{L("पिछले 7 दिन", "Last 7 days")}</Text>
+        <View style={{flexDirection: "row", alignItems: "flex-end", marginTop: 16}}>
+          <View style={{marginRight: 10}}>
+            <Text style={{color: BLUE, fontSize: 30}}>{last7.filter(d => d.japMet && d.dhyanMet).length}/7</Text>
+            <Text style={{color: BLUE, fontSize: 15}}>{L("पूरे", "Achieved")}</Text>
+          </View>
+          <View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
+            {last7.map(d => <View key={d.date} style={{alignItems: "center"}}>
+              <Ionicons name="checkmark" size={16} color={d.japMet && d.dhyanMet ? BLUE : "transparent"}/>
+              <DoubleRing size={34} dhyan={d.minutes / p.dhyanGoal} jap={d.jap / p.japGoal}/>
+              <Text style={{color: d.date === p.todayKey ? c.ink : c.muted, fontSize: 13, marginTop: 4}}>{fmt(d.date, {weekday: "narrow"})}</Text>
+            </View>)}
+          </View>
+        </View>
+      </Pressable>
+    </Card>
+
+    <Card>
+      <View style={{flexDirection: "row", alignItems: "center"}}>
+        <Text style={{flex: 1, color: c.ink, fontSize: 21}}>{L("आपका साप्ताहिक लक्ष्य", "Your weekly target")}</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel={L("लक्ष्य बदलें", "Change goals")} onPress={() => setEditGoals(e => !e)} hitSlop={10}><Ionicons name={editGoals ? "chevron-up" : "create-outline"} size={22} color={c.ink}/></Pressable>
+      </View>
+      <Text style={{color: c.muted, fontSize: 15, marginTop: 4}}>{range(thisWeek.start, thisWeek.end)}</Text>
+      {([["jap", thisWeek.totalJap, p.japGoal * 7, BLUE, en], ["dhyan", thisWeek.totalMinutes, p.dhyanGoal * 7, TEAL, en]] as const).map(([k, have, want, col, f]) =>
+        <View key={k} style={{flexDirection: "row", alignItems: "center", marginTop: 14, gap: 14}}>
+          <Text style={{color: col, fontSize: 24, minWidth: 130}}>{f(have)}<Text style={{color: col, fontSize: 13}}>{L(" / ", " of ")}</Text>{compactJap(want)}</Text>
+          <View style={{flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surface2, overflow: "hidden"}}>
+            <View style={{width: `${Math.min(100, (have / want) * 100)}%`, height: 10, borderRadius: 5, backgroundColor: col}}/>
+          </View>
+          {have >= want && <Ionicons name="checkmark-circle" size={20} color={col}/>}
+        </View>)}
+      <Text style={{color: c.muted, fontSize: 15, lineHeight: 22, marginTop: 14}}>{L(
+        "रोज़ " + en(p.japGoal) + " जाप और " + p.dhyanGoal + " मिनट ध्यान — सप्ताह में " + compactJap(p.japGoal * 7) + " जाप और " + mins(p.dhyanGoal * 7) + "।",
+        en(p.japGoal) + " jap and " + p.dhyanGoal + " min dhyan a day makes " + compactJap(p.japGoal * 7) + " jap and " + mins(p.dhyanGoal * 7) + " a week.")}</Text>
+      {editGoals && <View style={{marginTop: 14}}>
+        <Text style={{color: c.ink, marginBottom: 8}}>{L("ध्यान (रोज़)", "Dhyan (daily)")}</Text>
+        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 14}}>
+          {DHYAN_GOAL_CHOICES.map(m => <Chip key={m} label={m + L(" मिनट", " min")} active={p.dhyanGoal === m} onPress={() => p.setDhyanGoal(m)}/>)}
+        </View>
+        <Text style={{color: c.ink, marginBottom: 8}}>{L("जाप (रोज़, कम से कम 10,000)", "Jap (daily, at least 10,000)")}</Text>
+        <View style={{flexDirection: "row", flexWrap: "wrap", gap: 8}}>
+          {JAP_GOAL_CHOICES.map(n => <Chip key={n} label={en(n)} active={p.japGoal === n} onPress={() => p.setJapGoal(n)}/>)}
+        </View>
+      </View>}
+    </Card>
+  </>;
+
+  /* ---------- My activity ---------- */
+  const tabs = <View style={{flexDirection: "row", borderBottomWidth: 1, borderColor: c.line, marginBottom: 18}}>
+    {([["day", L("दिन", "Day")], ["week", L("सप्ताह", "Week")], ["month", L("महीना", "Month")]] as const).map(([k, label]) =>
+      <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected: view === k}} onPress={() => setView(k)} style={{flex: 1, alignItems: "center", paddingVertical: 12}}>
+        <Text style={{color: view === k ? c.ink : c.muted, fontSize: 18}}>{label}</Text>
+        {view === k && <View style={{position: "absolute", bottom: -1, width: 40, height: 4, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: c.ink}}/>}
+      </Pressable>)}
+  </View>;
+
+  const metricToggle = <View style={{flexDirection: "row", justifyContent: "center", gap: 12, marginVertical: 18}}>
+    {([["dhyan", L("ध्यान मिनट", "Dhyan min")], ["jap", L("जाप", "Jap")]] as const).map(([k, label]) =>
+      <Pressable key={k} accessibilityRole="button" accessibilityState={{selected: metric === k}} onPress={() => setMetric(k)}
+        style={{paddingHorizontal: 22, paddingVertical: 10, borderRadius: 12, borderWidth: metric === k ? 0 : 1.5, borderColor: c.muted, backgroundColor: metric === k ? (dark ? "#3B475C" : "#D3E3FD") : "transparent"}}>
+        <Text style={{color: metric === k ? (dark ? "#E8F0FE" : "#0B57D0") : c.ink, fontSize: 16}}>{label}</Text>
+      </Pressable>)}
+  </View>;
+
+  // Day
+  const dayStat = useMemo(() => {
+    const k = dayKey > p.todayKey ? p.todayKey : dayKey;
+    const isToday = k === p.todayKey;
+    return lastNDays({...inp, todayKey: k, todayJap: isToday ? p.todayJap : 0, todayNote: isToday ? p.todayNote : p.days[k]?.note}, goals, 1)[0];
+  }, [dayKey, inp, goals, p.todayKey, p.todayJap, p.todayNote, p.days]);
+  const dayView = <>
+    <Pager title={dayStat.date === p.todayKey ? L("आज", "Today") : fmt(dayStat.date, {weekday: "long", day: "numeric", month: "long"})}
+      onPrev={() => setDayKey(addDays(dayStat.date, -1))} onNext={() => setDayKey(addDays(dayStat.date, 1))} canNext={dayStat.date < p.todayKey}
+      prevLabel={L("पिछला दिन", "Previous day")} nextLabel={L("अगला दिन", "Next day")}/>
+    <View style={{alignItems: "center"}}>
+      <DoubleRing size={170} dhyan={dayStat.minutes / p.dhyanGoal} jap={dayStat.jap / p.japGoal}>
+        <Text style={{color: TEAL, fontSize: 40, lineHeight: 46}}>{dayStat.minutes}</Text>
+        <Text style={{color: BLUE, fontSize: 22}}>{en(dayStat.jap)}</Text>
+      </DoubleRing>
+    </View>
+    <View style={{flexDirection: "row", marginTop: 20}}>
+      {[[mins(dayStat.minutes), L("ध्यान", "Dhyan"), dayStat.sessions + L(" सत्र", " sessions"), dayStat.dhyanMet, TEAL],
+        [en(dayStat.jap), L("जाप", "Jap"), en(Math.floor(dayStat.jap / Math.max(1, p.malaSize))) + L(" माला", " malas"), dayStat.japMet, BLUE]].map(([v, l, sub, met, col]) =>
+        <View key={String(l)} style={{flex: 1, alignItems: "center"}}>
+          <Text style={{color: col as string, fontSize: 24}}>{v as string}</Text>
+          <Text style={{color: c.ink, fontSize: 15, marginTop: 2}}>{l as string}{met ? " ✓" : ""}</Text>
+          <Text style={{color: c.muted, fontSize: 13, marginTop: 2}}>{sub as string}</Text>
+        </View>)}
+    </View>
+    {!!dayStat.note && <Text style={{color: c.muted, marginTop: 16, textAlign: "center"}}>✎ {dayStat.note}</Text>}
+  </>;
+
+  // Week
+  const weekLabels = week.days.map(d => fmt(d.date, {weekday: "short"}));
   const todayIndex = week.days.findIndex(d => d.date === p.todayKey);
+  const weekTotal = metric === "dhyan" ? mins(week.totalMinutes) : en(week.totalJap) + L(" जाप", " jap");
   const weekView = <>
-    <Card>
-      <Pager title={weekOffset === 0 ? L("यह सप्ताह", "This week") : fmtDay(week.start, {day: "numeric", month: "short"}) + " – " + fmtDay(week.end, {day: "numeric", month: "short"})}
-        onPrev={() => setWeekOffset(o => o - 1)} onNext={() => setWeekOffset(o => Math.min(0, o + 1))} canNext={weekOffset < 0}
-        prevLabel={L("पिछला सप्ताह", "Previous week")} nextLabel={L("अगला सप्ताह", "Next week")}/>
-      <Text style={{color: c.ink, fontWeight: "700", marginBottom: 10}}>📿 {L("जाप", "Jap")} <Text style={{color: c.muted, fontWeight: "500"}}>· {L("लक्ष्य ", "goal ") + en(p.japGoal)}</Text></Text>
-      <Bars values={week.days.map(d => d.jap)} goal={p.japGoal} color={JAP_COLOR} labels={weekLabels} highlight={todayIndex >= 0 ? todayIndex : undefined}
-        accessibilityLabel={L("सप्ताह का जाप: ", "Jap this week: ") + week.days.map(d => fmtDay(d.date, {weekday: "short"}) + " " + en(d.jap)).join(", ")}/>
-      <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 14}}>
-        <Stat value={en(week.totalJap)} label={L("कुल जाप", "Total jap")} sub={change(week.totalJap, week.previous.totalJap)}/>
-        <Stat value={en(week.avgJap)} label={L("रोज़ औसत", "Daily average")}/>
-        <Stat value={week.japMetDays + "/" + week.countedDays} label={L("दिन लक्ष्य पूरा", "Days goal met")}/>
-      </View>
-    </Card>
-    <Card>
-      <Text style={{color: c.ink, fontWeight: "700", marginBottom: 10}}>☾ {L("ध्यान", "Dhyan")} <Text style={{color: c.muted, fontWeight: "500"}}>· {L("लक्ष्य ", "goal ") + p.dhyanGoal + L(" मिनट", " min")}</Text></Text>
-      <Bars values={week.days.map(d => d.minutes)} goal={p.dhyanGoal} color={DHYAN_COLOR} labels={weekLabels} highlight={todayIndex >= 0 ? todayIndex : undefined}
-        accessibilityLabel={L("सप्ताह का ध्यान: ", "Dhyan this week: ") + week.days.map(d => fmtDay(d.date, {weekday: "short"}) + " " + d.minutes + L(" मिनट", " min")).join(", ")}/>
-      <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 14}}>
-        <Stat value={minLabel(week.totalMinutes)} label={L("कुल ध्यान", "Total dhyan")} sub={change(week.totalMinutes, week.previous.totalMinutes)}/>
-        <Stat value={minLabel(week.avgMinutes)} label={L("रोज़ औसत", "Daily average")}/>
-        <Stat value={week.dhyanMetDays + "/" + week.countedDays} label={L("दिन लक्ष्य पूरा", "Days goal met")}/>
-      </View>
-    </Card>
+    <Pager title={range(week.start, week.end)}
+      sub={<View style={{flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4}}><Ionicons name={metric === "dhyan" ? "timer-outline" : "ellipse-outline"} size={16} color={color}/><Text style={{color: c.muted, fontSize: 15}}>{weekTotal}</Text></View>}
+      onPrev={() => setWeekOffset(o => o - 1)} onNext={() => setWeekOffset(o => Math.min(0, o + 1))} canNext={weekOffset < 0}
+      prevLabel={L("पिछला सप्ताह", "Previous week")} nextLabel={L("अगला सप्ताह", "Next week")}/>
+    <WeekBars values={week.days.map(val)} goal={goalOf} color={color} labels={weekLabels} highlight={todayIndex >= 0 ? todayIndex : undefined}
+      onPick={i => !week.days[i].future && openDay(week.days[i].date)}
+      a11y={(metric === "dhyan" ? L("सप्ताह का ध्यान: ", "Dhyan this week: ") : L("सप्ताह का जाप: ", "Jap this week: ")) + week.days.map(d => fmt(d.date, {weekday: "short"}) + " " + en(val(d))).join(", ")}/>
+    {metricToggle}
+    <View style={{borderTopWidth: 1, borderColor: c.line}}>
+      {week.days.filter(d => !d.future).map(d => <Pressable key={d.date} accessibilityRole="button" onPress={() => openDay(d.date)}
+        style={{flexDirection: "row", alignItems: "center", paddingVertical: 16}}>
+        <View style={{flex: 1}}>
+          <Text style={{color: c.muted, fontSize: 15}}>{fmt(d.date, {weekday: "long", day: "numeric", month: "long"})}</Text>
+          <Text style={{color: c.ink, fontSize: 20, marginTop: 4}}>{valueText(val(d))}</Text>
+          {val(d) >= goalOf * 2 && <Text style={{color: color, fontSize: 14, marginTop: 2}}>{L("लक्ष्य से दोगुना", "Twice the goal")}</Text>}
+        </View>
+        {metLabel(d) && <View style={{width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: dark ? "rgba(0,217,177,0.14)" : "#E6F4EA"}}>
+          <Ionicons name="checkmark" size={28} color={metric === "dhyan" ? TEAL : dark ? BLUE : MET}/>
+        </View>}
+      </Pressable>)}
+    </View>
   </>;
 
+  // Month: bubble calendar sized by the day's value
   const monthTitle = new Date(month.year, month.month, 1).toLocaleDateString(locale, {month: "long", year: "numeric"});
-  const monthLabels = month.days.map((d, i) => (i === 0 || (i + 1) % 5 === 0 ? String(i + 1) : ""));
-  const monthPager = <Pager title={monthTitle} onPrev={() => {setMonthOffset(o => o - 1); setPicked(null);}} onNext={() => {setMonthOffset(o => Math.min(0, o + 1)); setPicked(null);}} canNext={monthOffset < 0}
-    prevLabel={L("पिछला महीना", "Previous month")} nextLabel={L("अगला महीना", "Next month")}/>;
-  const monthView = <>
-    <Card>
-      {monthPager}
-      <Text style={{color: c.ink, fontWeight: "700", marginBottom: 10}}>📿 {L("जाप", "Jap")}</Text>
-      <Bars values={month.days.map(d => d.jap)} goal={p.japGoal} color={JAP_COLOR} labels={monthLabels} height={110}
-        accessibilityLabel={L("महीने का जाप, कुल ", "Jap this month, total ") + en(month.totalJap)}/>
-      <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 14}}>
-        <Stat value={en(month.totalJap)} label={L("कुल जाप", "Total jap")} sub={change(month.totalJap, month.previous.totalJap)}/>
-        <Stat value={en(month.avgJap)} label={L("रोज़ औसत", "Daily average")}/>
-        <Stat value={month.japMetDays + "/" + month.countedDays} label={L("दिन लक्ष्य पूरा", "Days goal met")}/>
-      </View>
-      {month.bestJapDay && <Text style={{color: c.muted, fontSize: 12, marginTop: 10}}>{L("सबसे अच्छा दिन: ", "Best day: ") + fmtDay(month.bestJapDay.date, {day: "numeric", month: "short"}) + " · " + en(month.bestJapDay.jap) + L(" जाप", " jap")}</Text>}
-    </Card>
-    <Card>
-      <Text style={{color: c.ink, fontWeight: "700", marginBottom: 10}}>☾ {L("ध्यान", "Dhyan")}</Text>
-      <Bars values={month.days.map(d => d.minutes)} goal={p.dhyanGoal} color={DHYAN_COLOR} labels={monthLabels} height={110}
-        accessibilityLabel={L("महीने का ध्यान, कुल ", "Dhyan this month, total ") + month.totalMinutes + L(" मिनट", " min")}/>
-      <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 14}}>
-        <Stat value={minLabel(month.totalMinutes)} label={L("कुल ध्यान", "Total dhyan")} sub={change(month.totalMinutes, month.previous.totalMinutes)}/>
-        <Stat value={minLabel(month.avgMinutes)} label={L("रोज़ औसत", "Daily average")}/>
-        <Stat value={month.dhyanMetDays + "/" + month.countedDays} label={L("दिन लक्ष्य पूरा", "Days goal met")}/>
-      </View>
-    </Card>
-  </>;
-
-  const grid = calendarGrid(month.days);
-  const weekdayNames = Array.from({length: 7}, (_, i) => new Date(2026, 11, 7 + i).toLocaleDateString(locale, {weekday: "narrow"}));
-  const pickedDay: DayStat | undefined = month.days.find(d => d.date === (picked || p.todayKey));
-  const cell = (d: DayStat | null, i: number) => {
-    if (!d) return <View key={i} style={{flex: 1, height: 62}}/>;
-    const sel = d.date === (picked || p.todayKey);
-    const isToday = d.date === p.todayKey;
-    const both = d.japMet && d.dhyanMet;
+  const monthMax = Math.max(goalOf, ...month.days.map(val), 1);
+  const monthTotal = metric === "dhyan" ? mins(month.totalMinutes) : en(month.totalJap) + L(" जाप", " jap");
+  const weekdayNames = Array.from({length: 7}, (_, i) => new Date(2026, 11, 7 + i).toLocaleDateString(locale, {weekday: "short"}));
+  const todayCol = (parse(p.todayKey).getDay() + 6) % 7;
+  const bubble = (d: DayStat | null, i: number) => {
+    if (!d) return <View key={i} style={{flex: 1, height: 50}}/>;
+    const v = d.future ? 0 : val(d);
+    const size = v > 0 ? Math.round(18 + 30 * Math.sqrt(v / monthMax)) : 0;
+    const met = metLabel(d);
     return <Pressable key={d.date} accessibilityRole="button" disabled={d.future}
-      accessibilityLabel={fmtDay(d.date, {day: "numeric", month: "long"}) + ": " + en(d.jap) + L(" जाप, ", " jap, ") + d.minutes + L(" मिनट ध्यान", " min dhyan")}
-      onPress={() => setPicked(d.date)}
-      style={{flex: 1, height: 62, borderRadius: 14, paddingTop: 6, alignItems: "center", borderWidth: sel ? 2 : 0, borderColor: c.gold,
-        backgroundColor: both ? (dark ? "rgba(129,201,149,0.16)" : "#E6F4EA") : isToday ? c.soft : "transparent", opacity: d.future ? 0.35 : 1}}>
-      <Text style={{color: isToday ? c.gold : c.ink, fontSize: 14, fontWeight: isToday ? "800" : "600"}}>{Number(d.date.slice(8, 10))}</Text>
-      {!d.future && d.jap > 0 && <Text numberOfLines={1} style={{color: d.japMet ? MET_COLOR : JAP_COLOR, fontSize: 10, fontWeight: "700", marginTop: 2}}>{compactJap(d.jap)}</Text>}
-      {!d.future && d.minutes > 0 && <Text numberOfLines={1} style={{color: d.dhyanMet ? MET_COLOR : DHYAN_COLOR, fontSize: 10, fontWeight: "700"}}>{d.minutes + L("मि", "m")}</Text>}
+      accessibilityLabel={fmt(d.date, {day: "numeric", month: "long"}) + ": " + en(d.jap) + L(" जाप, ", " jap, ") + d.minutes + L(" मिनट ध्यान", " min dhyan")}
+      onPress={() => openDay(d.date)} style={{flex: 1, height: 50, alignItems: "center", justifyContent: "center"}}>
+      {size > 0 && <View style={{position: "absolute", width: size, height: size, borderRadius: size / 2, backgroundColor: color, opacity: met ? 0.85 : 0.35}}/>}
+      <Text style={{color: d.future ? c.muted : size > 0 ? (dark ? "#FFFFFF" : met ? "#FFFFFF" : c.ink) : c.ink, fontSize: 16, opacity: d.future ? 0.6 : 1}}>{Number(d.date.slice(8, 10))}</Text>
     </Pressable>;
   };
-  const calendarView = <>
-    <Card>
-      {monthPager}
-      <View style={{flexDirection: "row", marginBottom: 6}}>{weekdayNames.map((w, i) => <Text key={i} style={{flex: 1, textAlign: "center", color: c.muted, fontSize: 11, fontWeight: "700"}}>{w}</Text>)}</View>
-      {grid.map((row, r) => <View key={r} style={{flexDirection: "row", gap: 4, marginBottom: 6}}>{row.map((d, i) => cell(d, i))}</View>)}
-      <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8}}>
-        <Text style={{color: JAP_COLOR, fontSize: 11, fontWeight: "700"}}>{L("ऊपर: जाप", "Top: jap")}</Text>
-        <Text style={{color: DHYAN_COLOR, fontSize: 11, fontWeight: "700"}}>{L("नीचे: ध्यान (मिनट)", "Bottom: dhyan (min)")}</Text>
-        <Text style={{color: MET_COLOR, fontSize: 11, fontWeight: "700"}}>{L("हरा: लक्ष्य पूरा", "Green: goal met")}</Text>
-      </View>
-    </Card>
-    {pickedDay && <Card>
-      <Text accessibilityRole="header" style={{color: c.ink, fontSize: 17, fontWeight: "700"}}>{fmtDay(pickedDay.date, {weekday: "long", day: "numeric", month: "long"})}</Text>
-      <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 12}}>
-        <Stat value={en(pickedDay.jap)} label={L("जाप", "Jap")} sub={en(Math.floor(pickedDay.jap / Math.max(1, p.malaSize))) + L(" माला", " malas") + (pickedDay.japMet ? " ✓" : "")}/>
-        <Stat value={minLabel(pickedDay.minutes)} label={L("ध्यान", "Dhyan")} sub={pickedDay.sessions + L(" सत्र", " sessions") + (pickedDay.dhyanMet ? " ✓" : "")}/>
-      </View>
-      {!!pickedDay.note && <Text style={{color: c.muted, marginTop: 10}}>✎ {pickedDay.note}</Text>}
-    </Card>}
+  const monthView = <>
+    <Pager title={monthTitle}
+      sub={<View style={{flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4}}><Ionicons name={metric === "dhyan" ? "timer-outline" : "ellipse-outline"} size={16} color={color}/><Text style={{color: c.muted, fontSize: 15}}>{monthTotal}</Text></View>}
+      onPrev={() => setMonthOffset(o => o - 1)} onNext={() => setMonthOffset(o => Math.min(0, o + 1))} canNext={monthOffset < 0}
+      prevLabel={L("पिछला महीना", "Previous month")} nextLabel={L("अगला महीना", "Next month")}/>
+    {calendarGrid(month.days).map((row, r) => <View key={r} style={{flexDirection: "row", marginBottom: 6}}>{row.map((d, i) => bubble(d, i))}</View>)}
+    <View style={{flexDirection: "row", marginTop: 10}}>
+      {weekdayNames.map((w, i) => <Text key={i} numberOfLines={1} style={{flex: 1, textAlign: "center", color: monthOffset === 0 && i === todayCol ? c.ink : c.muted, fontSize: 14}}>{w}</Text>)}
+    </View>
+    {metricToggle}
+    <View style={{borderTopWidth: 1, borderColor: c.line}}>
+      {weeksOfMonth(month.days).map(w => {
+        const v = metric === "dhyan" ? w.minutes : w.jap;
+        const target = goalOf * 7;
+        return <View key={w.start} style={{paddingVertical: 16}}>
+          <Text style={{color: c.muted, fontSize: 15}}>{fmt(w.start, {day: "numeric", month: "long"}) + " – " + fmt(w.end, {day: "numeric", month: "long"})}</Text>
+          <Text style={{color: c.ink, fontSize: 20, marginTop: 4}}>{valueText(v)}</Text>
+          {v >= target && <Text style={{color, fontSize: 14, marginTop: 2}}>{L("साप्ताहिक लक्ष्य पूरा", "Weekly target met")}</Text>}
+        </View>;
+      })}
+    </View>
   </>;
 
   return <>
-    <SectionTitle title={L("ट्रेंड्स", "Trends")} sub={L("हर सप्ताह और महीने में आपका जाप और ध्यान", "Your jap and dhyan, week by week and month by month")}/>
-    <View style={{flexDirection: "row", backgroundColor: c.surface2, borderRadius: 999, padding: 4, marginBottom: 14}}>
-      {([["week", L("सप्ताह", "Week")], ["month", L("महीना", "Month")], ["calendar", L("कैलेंडर", "Calendar")]] as const).map(([k, label]) =>
-        <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected: view === k}} onPress={() => setView(k)} style={{flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center", backgroundColor: view === k ? (dark ? "#28344A" : "#D3E3FD") : "transparent"}}>
-          <Text style={{color: view === k ? (dark ? "#D2E3FC" : "#0B57D0") : c.muted, fontWeight: view === k ? "800" : "600"}}>{label}</Text>
-        </Pressable>)}
-    </View>
-    {view === "week" ? weekView : view === "month" ? monthView : calendarView}
-    {goalsCard}
+    {summary}
+    <Text accessibilityRole="header" style={{color: c.ink, fontSize: 22, marginTop: 10, marginBottom: 6}}>{L("मेरी साधना", "My activity")}</Text>
+    {tabs}
+    {view === "day" ? dayView : view === "week" ? weekView : monthView}
   </>;
 }
