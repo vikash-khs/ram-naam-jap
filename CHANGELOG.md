@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.9.1 — Faster start (December 2026)
+
+### Fixed
+- **The app could take 1–2 minutes to open.** Before showing Home it waited for a Firestore check (was this account
+  deleted on another phone?). That check now gets 2.5 seconds at most; a live listener still clears the phone's copy
+  if the account was deleted. Firestore now uses long polling on React Native, which avoids slow connection probing.
+- Naam-mahima reminders are no longer rebuilt every time the app opens: only missing ones are added, a few seconds
+  after start, so the first taps stay smooth.
+
 ## 1.9.0 — Niyam and naam mahima (December 2026)
 
 Install over 1.8.0 from the same link; your jap stay.

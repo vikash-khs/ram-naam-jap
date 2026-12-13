@@ -115,15 +115,22 @@ async function cancelByPrefix(prefix:string){
 export async function cancelMahimaReminders(){await cancelByPrefix("mahima-");}
 /** Naam-mahima reminders every 2 hours, 6 am to 10 pm, each with a different sourced message. */
 export async function scheduleMahimaReminders(language:"hi"|"en"="hi",now=new Date()){
-  await cancelMahimaReminders();
-  for(const slot of upcomingMahimaSlots(now,MAHIMA_DAYS)){
+  // Opening the app several times a day must not rebuild a week of reminders each time: only add what is missing.
+  const slots=upcomingMahimaSlots(now,MAHIMA_DAYS);
+  const all=await Notifications.getAllScheduledNotificationsAsync().catch(()=>[]);
+  const want=new Set(slots.map(s=>s.id));
+  const have=new Map(all.filter(n=>n.identifier.startsWith("mahima-")).map(n=>[n.identifier,n]));
+  const langOk=[...have.values()].every(n=>(n.content.data as {lang?:string}|undefined)?.lang===language);
+  if(!langOk){await cancelMahimaReminders();have.clear();}
+  await Promise.all([...have.keys()].filter(id=>!want.has(id)).map(id=>Notifications.cancelScheduledNotificationAsync(id).catch(()=>{})));
+  await Promise.all(slots.filter(slot=>!have.has(slot.id)).map(slot=>{
     const m=mahimaMessage(slot.index,language);
-    await Notifications.scheduleNotificationAsync({
+    return Notifications.scheduleNotificationAsync({
       identifier:slot.id,
-      content:{title:m.title,body:m.body,sound:"default",data:{kind:"mahima",sourceId:m.sourceId}},
+      content:{title:m.title,body:m.body,sound:"default",data:{kind:"mahima",sourceId:m.sourceId,lang:language}},
       trigger:{type:Notifications.SchedulableTriggerInputTypes.DATE,date:slot.at,...(Platform.OS==="android"?{channelId:"naam-mahima"}:{})}
     }).catch(()=>{});
-  }
+  }));
 }
 export async function cancelNiyamReminders(){await cancelByPrefix("niyam-");}
 /** Evening niyam reminders (6 pm and 8 pm) while today's target is not met. Call again when the target is reached. */
