@@ -34,7 +34,8 @@ import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary,
 import {updateJapWidget} from "./widget/taskHandler";
 import {getInstallId} from "./services/installId";
 import {withTimeout} from "./core/timeout";
-import {GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
+
+import {DATA, GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
 import {s} from "./ui/styles";
 import TrendsScreen from "./ui/TrendsScreen";
 import {ActivityRing, Button, Card, Chip, ModalHeader, SectionTitle, Toggle} from "./ui/components";
@@ -50,6 +51,9 @@ import {niyamProgress, NIYAM_TARGETS, MAHIMA_MESSAGE_COUNT} from "./core/mahima"
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
 import premanandPhotos from "./data/premanand-photos.json";
+
+/** Short, shareable reason for a failed cloud call (Firebase error code, or the first words of the message). */
+const syncErrorCode=(e:unknown)=>{const x=e as {code?:string;message?:string};return (x?.code||x?.message||"unknown").toString().slice(0,60);};
 // Each weight is loaded from its own file: importing the package index would also bundle four unused italic fonts (~8 MB).
 const GoogleSans_400Regular=require("@expo-google-fonts/google-sans/400Regular/GoogleSans_400Regular.ttf");
 const GoogleSans_500Medium=require("@expo-google-fonts/google-sans/500Medium/GoogleSans_500Medium.ttf");
@@ -142,7 +146,7 @@ function AppShell(){
   const online=network.isConnected===true&&network.isInternetReachable!==false;
   const [fontsLoaded]=useFonts({Tiro:TiroDevanagariHindi_400Regular,GoogleSans_400Regular,GoogleSans_500Medium,GoogleSans_600SemiBold,GoogleSans_700Bold,...Ionicons.font});
   const dark=data.theme==="dark"||(data.theme==="system"&&scheme==="dark");
-  const th=naamTheme(data.naam);
+  const th=naamTheme(data.naam,dark);
   // A soft page tint follows the chosen name in light mode (saffron for Ram, yellow for Radha).
   const c=useMemo(()=>paletteFor({dark,highContrast:data.highContrast,tintBg:th.bgLight}),[dark,data.highContrast,th.bgLight]);
   const info=naamInfo(data.naam,data.customNaam,data.language);
@@ -437,10 +441,10 @@ function AppShell(){
         setCloudBaselineUid(uid);
         setSyncStatus("synced");
         setSyncNote("");
-      }catch{
+      }catch(e){
         if(cancelled)return;
         setSyncStatus("pending");
-        setSyncNote(L("क्लाउड सिंक लंबित है। Firebase project और Firestore Rules जाँचें, फिर Sync now दबाएँ।","Cloud sync is pending. Check the Firebase project and Firestore rules, then tap Sync now."));
+        setSyncNote(L("क्लाउड से पढ़ना नहीं हो सका","Couldn't read from the cloud")+" ("+syncErrorCode(e)+"). "+L("आपका जाप इस फ़ोन में सुरक्षित है। Sync now दबाएँ।","Your jap is safe on this phone. Tap Sync now."));
       }
     })().catch(()=>{
       if(!cancelled){
@@ -463,9 +467,9 @@ function AppShell(){
         await syncCloudData(uid,authUser,data);
         setSyncStatus("synced");
         setSyncNote("");
-      }catch{
+      }catch(e){
         setSyncStatus("pending");
-        setSyncNote(L("जाप इस फ़ोन में सुरक्षित है; इंटरनेट मिलने पर क्लाउड सिंक फिर होगा।","Your jap is saved on this phone; cloud sync will resume when you are online."));
+        setSyncNote(L("क्लाउड में लिखना नहीं हो सका","Couldn't save to the cloud")+" ("+syncErrorCode(e)+"). "+L("जाप इस फ़ोन में सुरक्षित है; सिंक फिर कोशिश करेगा।","Your jap is saved on this phone; sync will try again."));
       }
     },1600);
     return()=>clearTimeout(timer);
@@ -481,7 +485,7 @@ function AppShell(){
       const cloud=await loadCloudData(authUser.uid);
       if(cloud){quietDataChange();setData(d=>mergeSadhanaData(d,cloud));}
       setSyncStatus("synced");
-    }catch{setSyncStatus("pending");}
+    }catch(e){setSyncStatus("pending");setSyncNote(L("क्लाउड से पढ़ना नहीं हो सका","Couldn't read from the cloud")+" ("+syncErrorCode(e)+")");}
   };
   const pullRef=useRef(pullFromCloud);
   pullRef.current=pullFromCloud;
@@ -759,7 +763,7 @@ function AppShell(){
         return <Pressable key={o} accessibilityRole="radio" accessibilityState={{selected}} accessibilityLabel={toneLabel(o,data.language)} accessibilityHint={isToneId(o)?L("चुनने पर ध्वनि सुनाई देगी","Plays a preview"):undefined}
           onPress={()=>{onPick(o);if(isToneId(o))previewTone(o);else stopTone();}}
           style={({pressed})=>({opacity:pressed?0.8:1,transform:[{scale:pressed?0.97:1}],paddingVertical:9,paddingHorizontal:13,borderRadius:999,borderWidth:1,
-            borderColor:selected?(onDark?"#F6C879":c.gold):(onDark?"rgba(255,248,237,0.3)":c.line),
+            borderColor:selected?(onDark?"#FFFFFF":c.gold):(onDark?"rgba(255,248,237,0.3)":c.line),
             backgroundColor:selected?(onDark?"rgba(246,200,121,0.22)":c.soft):"transparent"})}>
           <Text style={{color:onDark?"#FFF8ED":c.ink,fontWeight:selected?"700":"500",fontSize:13}}>{(isToneId(o)?"♪  ":"")+toneLabel(o,data.language)}</Text>
         </Pressable>;
@@ -774,16 +778,14 @@ function AppShell(){
                 const r=107,x=125+Math.cos(angle)*r,y=125+Math.sin(angle)*r;
                 const active=i<todayMalaValue;
                 const lastBead=active&&i===todayMalaValue-1;
-                const wood=["#815033","#99633D","#70452E","#A06B43"][i%4];
-                const size=active?7:5.8;
+                const size=active?7.5:6;
                 return <Animated.View key={i} style={[s.malaBead,{
-                  left:x-size/2,top:y-size/2,backgroundColor:active?wood:"rgba(141,99,63,0.30)",
-                  borderColor:active?"rgba(52,31,20,0.88)":"rgba(197,158,111,0.32)",
-                  width:size,height:size,opacity:active?1:0.72,
+                  left:x-size/2,top:y-size/2,backgroundColor:active?th.accent:th.beadOff,
+                  width:size,height:size,
                   transform:[{scale:lastBead?beadPulse:1}]
-                }]}><View style={[s.malaBeadGloss,{opacity:active?0.82:0.28}]}/></Animated.View>;
+                }]}/>;
               })}
-              <View style={s.malaGuruBead}><View style={s.malaGuruBeadHighlight}/></View>
+              <View style={[s.malaGuruBead,{borderColor:th.accent,backgroundColor:th.hero[0]}]}/>
             </Animated.View>
             <Animated.View style={{transform:[{scale:japScale}]}}>
               <Pressable accessibilityRole="button" accessibilityLabel={L(`${info.title} जप जोड़ें। आज की माला में ${todayMalaValue} में से ${malaSize} नाम। आज कुल ${data.todayJap} जाप।`,`Add ${info.title} jap. ${todayMalaValue} of ${malaSize} in today's mala. ${data.todayJap} jap today.`)} accessibilityHint={L("एक जाप जोड़ने के लिए टैप करें।","Tap to add one jap.")} onPress={handleJapTap} onLongPress={()=>{setAddDraft("");setAddOpen(true);}} delayLongPress={600} style={[s.malaTap,{backgroundColor:th.disc,borderColor:th.discBorder}]}>
@@ -917,7 +919,7 @@ function AppShell(){
   if(!authUser){
     return <SafeAreaView edges={["top","bottom"]} style={{flex:1,backgroundColor:night.bg}}>
       <StatusBar style="light"/>
-      <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={s.authGate}>
+      <LinearGradient colors={["#0B1B33","#123A7A","#1A73E8"]} style={s.authGate}>
         <View style={s.authBrandMark}><Text style={s.authBrandRam}>राम</Text></View>
         <Text style={s.authTitle}>{L("राम नाम साधना","Ram Naam Sadhana")}</Text>
         <Text style={s.authSubtitle}>YOUR PERSONAL SADHANA JOURNEY</Text>
@@ -1010,7 +1012,7 @@ function AppShell(){
               <View><Text style={[s.goalValue,{color:c.ink}]}>{en(data.todayJap)} <Text style={[s.goalOf,{color:c.muted}]}>/ {en(data.dailyGoal*malaSize)}</Text></Text><Text style={[s.muted,{color:c.muted}]}>{L("जाप","jap")} • {en(data.dailyGoal)} {L("माला का दैनिक लक्ष्य","malas daily goal")}</Text></View>
               <Pressable accessibilityRole="button" accessibilityLabel={L("दैनिक लक्ष्य बदलें","Change daily goal")} accessibilityState={{expanded:goalEdit}} hitSlop={8} onPress={()=>setGoalEdit(v=>!v)} style={({pressed})=>[s.goalIcon,{backgroundColor:goalEdit?c.gold:c.soft},pressed&&s.pressed]}><Ionicons name={goalEdit?"checkmark":"create-outline"} size={20} color={goalEdit?"#201B42":c.ink}/></Pressable>
             </View>
-            <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E99A4E","#F6CF83"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
+            <View style={[s.progressTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#1A73E8","#4285F4"]} style={[s.progressFill,{width:(Math.max(todayGoalPct>0?2:0,todayGoalPct)+"%") as `${number}%`}]}/></View>
 <Text style={{color:c.muted,fontSize:13,marginTop:10,fontWeight:"600"}}>{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0&&toGoalMin?L("आपकी गति से लगभग "+formatDuration(toGoalMin*60,"hi")+" में लक्ष्य  ·  ","About "+formatDuration(toGoalMin*60,"en")+" to your goal at your pace  ·  "):""}{malasRemaining(data.todayJap,data.dailyGoal,malaSize)>0?L("लक्ष्य में ","Goal: ")+en(malasRemaining(data.todayJap,data.dailyGoal,malaSize))+L(" माला शेष"," malas left"):L("🎉 आज का लक्ष्य पूर्ण — बहुत सुंदर 🙏","🎉 Today's goal complete — beautiful 🙏")}</Text>
 {goalEdit&&<>
 <Text style={[s.settingLabel,{color:c.ink,marginTop:14}]}>{L("रोज़ का लक्ष्य (माला)","Daily goal (malas)")}</Text>
@@ -1024,7 +1026,7 @@ function AppShell(){
             <View><Text style={[s.sectionTitle,{color:c.ink}]}>{L("मन का एक विचार","A thought for the mind")}</Text><Text style={[s.sectionSub,{color:c.muted}]}>{L("राम जी का आज का दोहा","Today's verse on Ram Naam")}</Text></View>
             <Text style={{color:c.gold,fontSize:22}}>✺</Text>
           </View>
-          <LinearGradient colors={dark?["#18223A","#202B45"]:["#FFF9F0","#F4EADD"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.dohaCard,{borderColor:c.line}]}>
+          <LinearGradient colors={dark?["#1E2024","#1E2024"]:["#FFFFFF","#FFFFFF"]} start={{x:0,y:0}} end={{x:1,y:1}} style={[s.dohaCard,{borderColor:c.line}]}>
             <Text style={[s.dohaQuote,{color:c.gold}]}>“</Text>
             <Text style={[s.dohaText,{color:c.ink}]}>{doha.text}</Text>
             {data.language==="en"&&!!doha.meaningEn&&<Text style={[s.voiceMeaning,{color:c.muted}]}>{doha.meaningEn}</Text>}
@@ -1040,10 +1042,10 @@ function AppShell(){
 </View>}
 {tab==="प्रगति"&&progressView==="sankalp"&&<>
         <SectionTitle title={L("एक करोड़ का संकल्प","The 1 Crore Sankalp")} sub={L("31 दिसंबर 2027 तक • हर नाम एक कदम","By 31 December 2027 • every name is a step")}/>
-        <LinearGradient colors={dark?["#182341","#272755"]:["#24214D","#4A3C70"]} style={s.targetHero}>
+        <LinearGradient colors={dark?["#0D2A5C","#174EA6"]:["#174EA6","#1A73E8"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.targetHero}>
           <Text style={s.targetEyebrow}>YOUR RAM NAAM JOURNEY</Text>
           <Text style={s.targetNumber}>{stats.percent.toFixed(2)}%</Text>
-          <View style={s.progressTrackDark}><LinearGradient colors={["#ECA04D","#F7D68A"]} style={[s.progressFill,{width:(Math.max(stats.percent>0?1:0,stats.percent)+"%") as `${number}%`}]}/></View>
+          <View style={s.progressTrackDark}><LinearGradient colors={["#FFFFFF","#D2E3FC"]} style={[s.progressFill,{width:(Math.max(stats.percent>0?1:0,stats.percent)+"%") as `${number}%`}]}/></View>
           <Text style={s.targetSub}>{en(data.totalJap)} / 1,00,00,000 {L("जाप","jap")}</Text>
           <Text style={s.targetQuote}>{L("धीरे चलें, पर श्रद्धा से चलते रहें।","Go slowly, but keep going with faith.")}</Text>
         </LinearGradient>
@@ -1074,7 +1076,7 @@ function AppShell(){
 
       {tab==="ध्यान"&&<>
         <SectionTitle title={L("ध्यान में उतरें","Settle into meditation")} sub={L("श्वास को सहज रहने दें • मन को स्थिर होने दें","Let the breath be easy • let the mind be still")}/>
-        <LinearGradient colors={dark?["#171E3A","#262654","#402F55"]:["#29234E","#4B3B70","#795044"]} style={s.meditationHero}>
+        <LinearGradient colors={dark?["#06363A","#0B5D63","#0E7C83"]:["#0B5D63","#0E7C83","#12A4AF"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.meditationHero}>
           <Text style={s.targetEyebrow}>{L("मौन भी एक साधना है","SILENCE IS A PRACTICE")}</Text>
           <Text style={s.meditationHeading}>{L("शांत हो जाएँ।","Be still.")}</Text>
           <Text style={s.meditationSub}>{L("यह समय केवल आपका है।","This time is yours alone.")}</Text>
@@ -1091,7 +1093,7 @@ function AppShell(){
           <Text style={[s.durationTitle,{marginTop:18,textAlign:"center"}]}>{L("समाप्ति पर ध्वनि","Sound when it ends")}</Text>
           <TonePicker onDark value={data.meditationTone} options={meditationToneOptions} onPick={t=>setData(d=>({...d,meditationTone:t}))}/>
           <View style={{flexDirection:"row",backgroundColor:"rgba(255,248,237,0.10)",borderRadius:999,padding:4,marginTop:16}}>
-            {([[true,L("माला के साथ जप","Chant with mala")],[false,L("केवल टाइमर","Timer only")]] as const).map(([v,label])=><Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{selected:data.meditateWithMala===v}} onPress={()=>setData(d=>({...d,meditateWithMala:v}))} style={{flex:1,paddingVertical:10,borderRadius:999,alignItems:"center",backgroundColor:data.meditateWithMala===v?"#F6C879":"transparent"}}><Text style={{fontWeight:"700",color:data.meditateWithMala===v?"#251D42":"#FFF8ED"}}>{label}</Text></Pressable>)}
+            {([[true,L("माला के साथ जप","Chant with mala")],[false,L("केवल टाइमर","Timer only")]] as const).map(([v,label])=><Pressable key={String(v)} accessibilityRole="radio" accessibilityState={{selected:data.meditateWithMala===v}} onPress={()=>setData(d=>({...d,meditateWithMala:v}))} style={{flex:1,paddingVertical:10,borderRadius:999,alignItems:"center",backgroundColor:data.meditateWithMala===v?"#FFFFFF":"transparent"}}><Text style={{fontWeight:"700",color:data.meditateWithMala===v?"#0B5D63":"#FFFFFF"}}>{label}</Text></Pressable>)}
           </View>
           {data.meditateWithMala&&<Text style={[s.timerFootnote,{marginTop:8}]}>{L("टाइमर के साथ पूरी स्क्रीन पर माला खुलेगी — सत्र पूरा होने तक वहीं जप करें।","A full-screen mala opens with the timer — chant there until the session ends.")}</Text>}
           <Pressable onPress={startMeditation} style={s.beginButton}><Text style={s.beginButtonText}>{L("ध्यान आरंभ करें  →","Begin meditation  →")}</Text></Pressable></>:<View style={s.row}>
@@ -1175,8 +1177,8 @@ function AppShell(){
         <SectionTitle title={L("आपकी साधना का सफ़र","Your sadhana journey")} sub={L("छोटे अभ्यास, गहरी शांति","Small practice, deep peace")}/>
         <View style={[s.ringsCard,{backgroundColor:c.surface,borderColor:c.line}]}>
           <View style={s.ringPair}>
-            <ActivityRing label={L("जप","Jap")} value={data.todayJap} goal={data.dailyGoal*malaSize} color={c.gold} unit={L("जाप","jap")}/>
-            <ActivityRing label={L("ध्यान","Dhyan")} value={minutesToday} goal={data.dhyanGoal} color="#7778D8" unit={L("मिनट","min")}/>
+            <ActivityRing label={L("जप","Jap")} value={data.todayJap} goal={data.dailyGoal*malaSize} color={dark?DATA.japDark:DATA.jap} unit={L("जाप","jap")}/>
+            <ActivityRing label={L("ध्यान","Dhyan")} value={minutesToday} goal={data.dhyanGoal} color={dark?DATA.dhyanDark:DATA.dhyan} unit={L("मिनट","min")}/>
           </View>
           <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>{L("आज की साधना • दैनिक लक्ष्य के सापेक्ष","Today's sadhana • compared with your daily goal")}</Text>
         </View>
@@ -1199,7 +1201,7 @@ function AppShell(){
             const max=Math.max(1,...days.map(x=>x.jap));
             return <View key={d.key} style={s.barColumn}>
               <Text style={[s.barValue,{color:c.muted}]}>{d.jap?en(d.jap):"·"}</Text>
-              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E69A4B","#F4CC7C"]} style={[s.barFill,{height:Math.max(d.jap?6:2,105*d.jap/max)}]}/></View>
+              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#4285F4","#1A73E8"]} style={[s.barFill,{height:Math.max(d.jap?6:2,105*d.jap/max)}]}/></View>
               <Text style={[s.barDay,{color:c.muted}]}>{d.key.slice(8)}</Text>
             </View>;
           })}</View>
@@ -1218,7 +1220,7 @@ function AppShell(){
             const label=new Date(m.ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"short"});
             return <View key={m.ym} accessible accessibilityLabel={label+": "+en(m.jap)} style={s.barColumn}>
               <Text numberOfLines={1} adjustsFontSizeToFit style={[s.barValue,{color:c.muted}]}>{m.jap?(m.jap>=100000?(m.jap/100000).toFixed(1)+L("ला","L"):m.jap>=1000?Math.round(m.jap/1000)+"k":en(m.jap)):"·"}</Text>
-              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#E69A4B","#F4CC7C"]} style={[s.barFill,{height:Math.max(m.jap?6:2,105*m.jap/max)}]}/></View>
+              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#4285F4","#1A73E8"]} style={[s.barFill,{height:Math.max(m.jap?6:2,105*m.jap/max)}]}/></View>
               <Text numberOfLines={1} style={[s.barDay,{color:c.muted}]}>{label}</Text>
             </View>;
           })}</View>
@@ -1238,7 +1240,7 @@ function AppShell(){
                 {DAY_BADGES.map(t=>{
                   const got=counts[t]>0;
                   return <View key={t} accessible accessibilityLabel={L(badgeLabel(t)+" बैज, "+counts[t]+" बार",badgeLabel(t)+" badge, earned "+counts[t]+" times")} style={{alignItems:"center",width:"19%"}}>
-                    <LinearGradient colors={got?["#F6D28B","#D89A3C"]:[c.soft,c.soft]} style={{width:54,height:54,borderRadius:27,alignItems:"center",justifyContent:"center",borderWidth:got?0:1,borderColor:c.line}}>
+                    <LinearGradient colors={got?["#4285F4","#1A73E8"]:[c.soft,c.soft]} style={{width:54,height:54,borderRadius:27,alignItems:"center",justifyContent:"center",borderWidth:got?0:1,borderColor:c.line}}>
                       {got?<Text style={{color:"#3B2410",fontWeight:"800",fontSize:15}}>{badgeLabel(t)}</Text>:<Ionicons name="lock-closed" size={18} color={c.muted}/>}
                     </LinearGradient>
                     <Text style={{color:got?c.ink:c.muted,fontSize:12,fontWeight:"700",marginTop:6}}>{got?"×"+counts[t]:badgeLabel(t)}</Text>
@@ -1421,7 +1423,7 @@ function AppShell(){
     {toast&&<View pointerEvents="box-none" style={{position:"absolute",left:16,right:16,bottom:data.distractionFree?24:92,alignItems:"center"}}>
       <View accessibilityLiveRegion="polite" style={{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:dark?"#F8F2E8":"#201B42",borderRadius:16,paddingVertical:12,paddingHorizontal:16,maxWidth:520,shadowColor:"#000",shadowOpacity:0.25,shadowRadius:12,shadowOffset:{width:0,height:4},elevation:6}}>
         <Text style={{color:dark?"#201B42":"#FFF8ED",fontWeight:"600",flexShrink:1}}>{toast.text}</Text>
-        {toast.undo&&<Pressable accessibilityRole="button" hitSlop={10} onPress={()=>{toast.undo?.();setToast(null);}}><Text style={{color:dark?"#B8741F":"#F6C879",fontWeight:"800"}}>{L("वापस लें","UNDO")}</Text></Pressable>}
+        {toast.undo&&<Pressable accessibilityRole="button" hitSlop={10} onPress={()=>{toast.undo?.();setToast(null);}}><Text style={{color:dark?"#1A73E8":"#8AB4F8",fontWeight:"800"}}>{L("वापस लें","UNDO")}</Text></Pressable>}
       </View>
     </View>}
     {!data.distractionFree&&<View style={[s.bottomNav,{backgroundColor:c.nav,borderTopColor:c.line}]}>
@@ -1429,8 +1431,8 @@ function AppShell(){
         // Wisdom now opens from More, so More stays highlighted while reading it.
         const active=tab===item.key||(item.key==="अधिक"&&tab==="वाणी");
         return <Pressable key={item.key} accessibilityRole="button" accessibilityLabel={item.label} accessibilityState={{selected:active}} onPress={()=>selectTab(item.key)} style={s.navItem}>
-          <View style={[s.navIconWrap,active&&{backgroundColor:dark?"rgba(246,200,121,0.16)":"#F5E8D8"}]}>
-            <Ionicons name={(active?item.icon:item.icon+"-outline") as React.ComponentProps<typeof Ionicons>["name"]} size={21} color={active?(dark?c.gold:"#B8741F"):c.muted}/>
+          <View style={[s.navIconWrap,active&&{backgroundColor:dark?"#28344A":"#D3E3FD"}]}>
+            <Ionicons name={(active?item.icon:item.icon+"-outline") as React.ComponentProps<typeof Ionicons>["name"]} size={21} color={active?(dark?"#D2E3FC":"#0B57D0"):c.muted}/>
           </View>
           <Text numberOfLines={1} style={[s.navLabel,{color:active?c.ink:c.muted,fontWeight:active?"700":"500"}]}>{item.label}</Text>
         </Pressable>;
@@ -1506,7 +1508,7 @@ function AppShell(){
                   }else setData(d=>({...d,naam:n.id}));
                   setNaamOpen(false);
                 }} style={{flexDirection:"row",alignItems:"center",paddingVertical:12,paddingHorizontal:12,borderRadius:16,marginBottom:6,borderWidth:1,borderColor:selected?c.gold:c.line,backgroundColor:selected?c.soft:"transparent"}}>
-                  <View style={{width:46,height:46,borderRadius:14,backgroundColor:"#24214D",alignItems:"center",justifyContent:"center",marginRight:12}}><Text numberOfLines={1} adjustsFontSizeToFit style={{color:GOLD,fontSize:shown.mark.length>3?12:16,paddingHorizontal:2}}>{shown.mark}</Text></View>
+                  <View style={{width:46,height:46,borderRadius:14,backgroundColor:naamTheme(n.id).accent,alignItems:"center",justifyContent:"center",marginRight:12}}><Text numberOfLines={1} adjustsFontSizeToFit style={{color:"#FFFFFF",fontSize:shown.mark.length>3?12:16,paddingHorizontal:2}}>{shown.mark}</Text></View>
                   <View style={{flex:1}}>
                     <Text style={{color:c.ink,fontWeight:"800",fontSize:15}}>{n.id==="custom"?L("अपना नाम / मंत्र","Your own name / mantra"):shown.title}</Text>
                     <Text style={{color:c.muted,fontSize:12}}>{n.id==="custom"?L("जो भी नाम आप जपना चाहें","Any name you wish to chant"):data.language==="en"?shown.tag:n.tag+"  ·  "+n.english}</Text>
@@ -1522,7 +1524,7 @@ function AppShell(){
     </Modal>
     <Modal visible={!data.onboardingComplete} animationType="fade" onRequestClose={()=>{}}>
       <SafeAreaView style={{flex:1,backgroundColor:night.bg,justifyContent:"center",padding:24}}>
-        <LinearGradient colors={["#10172C","#24214D","#69412F"]} style={{borderRadius:28,padding:24}}>
+        <LinearGradient colors={["#0B1B33","#123A7A","#1A73E8"]} style={{borderRadius:28,padding:24}}>
           <Text style={{fontSize:30,color:GOLD,textAlign:"center"}}>{L("श्री राम","Shri Ram")}</Text>
           <Text accessibilityRole="header" style={[s.authTitle,{textAlign:"center",marginTop:12}]}>{t(data.language,"onboardingTitle")}</Text>
           <Text style={[s.authCopy,{marginBottom:18}]}>{t(data.language,"onboardingBody")}</Text>
@@ -1546,7 +1548,7 @@ function AppShell(){
     {renderAchievementsModal()}
     <Modal transparent visible={japSummary!==null} animationType="fade" onRequestClose={()=>setJapSummary(null)}>
       <View style={s.celebrationBackdrop}>
-        <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
+        <LinearGradient colors={["#0B57D0","#1A73E8"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.celebrationCard}>
           <Text style={s.completionEyebrow}>{L("जाप सत्र पूर्ण","Jap session complete")}</Text>
           <Text style={s.completionTitle}>{japSummary?naamInfo(japSummary.naam,data.customNaam,data.language).title:""} 🙏</Text>
           {japSummary&&(()=>{const sum=summarizeJapSession(japSummary,malaSize);return <View style={s.summaryGrid}>
@@ -1560,7 +1562,7 @@ function AppShell(){
     </Modal>
     <Modal transparent visible={meditationCompleted} animationType="fade" onRequestClose={()=>setMeditationCompleted(false)}>
       <View style={s.celebrationBackdrop}>
-        <LinearGradient colors={["#10172C","#29234E","#76513F"]} style={s.celebrationCard}>
+        <LinearGradient colors={["#0B57D0","#1A73E8"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.celebrationCard}>
           <Text style={s.completionEyebrow}>{L("ध्यान पूर्ण हुआ","Meditation complete")}</Text>
           <Text style={s.completionTitle}>{L("शांति और स्मरण 🙏","Peace and remembrance 🙏")}</Text>
           <Text style={s.completionMantra}>{L("हरे राम हरे राम\nराम राम हरे हरे।\n\nहरे कृष्ण हरे कृष्ण\nकृष्ण कृष्ण हरे हरे॥","Hare Rama Hare Rama\nRama Rama Hare Hare\n\nHare Krishna Hare Krishna\nKrishna Krishna Hare Hare")}</Text>
@@ -1571,7 +1573,7 @@ function AppShell(){
     </Modal>
     <Modal transparent visible={celebration!==null} animationType="fade" onRequestClose={()=>setCelebration(null)}>
       <View style={s.celebrationBackdrop}>
-        <LinearGradient colors={["#24214D","#58416D","#9B542F"]} style={s.celebrationCard}>
+        <LinearGradient colors={["#0B57D0","#1A73E8"]} start={{x:0,y:0}} end={{x:1,y:1}} style={s.celebrationCard}>
           <LottieView key={celebration===null?"five-thousand":String(celebration)} source={require("./assets/animations/jap-celebration.json")} autoPlay={!data.reduceMotion} loop={false} style={s.celebrationLottie}/>
           <Text style={s.celebrationOm}>{L("श्री राम","Shri Ram")}</Text>
           <Text style={s.celebrationEyebrow}>{celebrationKind==="day"?L("🏆 बड़ा दिन — नया बैज","🏆 Big day — new badge"):celebrationKind==="streak"?L("🔥 लगातार साधना","🔥 Unbroken practice"):L("नाम-स्मरण का सुंदर पड़ाव","A beautiful milestone of remembrance")}</Text>

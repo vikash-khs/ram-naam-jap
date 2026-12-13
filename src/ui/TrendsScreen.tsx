@@ -5,11 +5,7 @@ import {Text} from "../components/AppText";
 import {en} from "../core/calculations";
 import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, calendarGrid, changePct, compactJap, monthTrend, weekTrend, type DayStat} from "../core/trends";
 import {Card, Chip, SectionTitle} from "./components";
-import {useTheme} from "./theme";
-
-const JAP_COLOR = "#E08A2E";
-const DHYAN_COLOR = "#7778D8";
-const MET_COLOR = "#3C9A6C";
+import {DATA, useTheme} from "./theme";
 
 type Props = {
   language: "hi" | "en";
@@ -26,14 +22,15 @@ const parse = (k: string) => new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7
 function Bars({values, goal, color, labels, highlight, height = 120, accessibilityLabel}: {
   values: number[]; goal: number; color: string; labels: string[]; highlight?: number; height?: number; accessibilityLabel: string;
 }) {
-  const {c} = useTheme();
+  const {c, dark} = useTheme();
+  const MET_COLOR = dark ? DATA.metDark : DATA.met;
   const max = Math.max(goal * 1.15, ...values, 1);
   const goalY = Math.round((goal / max) * height);
   const thin = values.length > 10;
   return <View accessible accessibilityLabel={accessibilityLabel}>
     <View style={{height, flexDirection: "row", alignItems: "flex-end", gap: thin ? 2 : 8}}>
       <View pointerEvents="none" style={{position: "absolute", left: 0, right: 0, bottom: goalY, borderTopWidth: 1, borderStyle: "dashed", borderColor: c.muted, opacity: 0.6}}/>
-      {values.map((v, i) => <View key={i} style={{flex: 1, height: Math.max(v > 0 ? 3 : 0, Math.round((v / max) * height)), borderRadius: thin ? 2 : 6, backgroundColor: v >= goal ? MET_COLOR : color, opacity: highlight === undefined || highlight === i ? 1 : 0.85}}/>)}
+      {values.map((v, i) => <View key={i} style={{flex: 1, height: Math.max(v > 0 ? 3 : 0, Math.round((v / max) * height)), borderRadius: thin ? 3 : 999, backgroundColor: v >= goal ? MET_COLOR : color, opacity: 1}}/>)}
     </View>
     <View style={{flexDirection: "row", gap: thin ? 2 : 8, marginTop: 6}}>
       {labels.map((l, i) => <Text key={i} numberOfLines={1} style={{flex: 1, textAlign: "center", fontSize: thin ? 9 : 11, color: highlight === i ? c.ink : c.muted, fontWeight: highlight === i ? "700" : "500"}}>{l}</Text>)}
@@ -60,7 +57,10 @@ function Pager({title, onPrev, onNext, canNext, prevLabel, nextLabel}: {title: s
 }
 
 export default function TrendsScreen(p: Props) {
-  const {c} = useTheme();
+  const {c, dark} = useTheme();
+  const JAP_COLOR = dark ? DATA.japDark : DATA.jap;
+  const DHYAN_COLOR = dark ? DATA.dhyanDark : DATA.dhyan;
+  const MET_COLOR = dark ? DATA.metDark : DATA.met;
   const hi = p.language === "hi";
   const L = (h: string, e: string) => (hi ? h : e);
   const locale = hi ? "hi-IN" : "en-IN";
@@ -153,23 +153,25 @@ export default function TrendsScreen(p: Props) {
   const weekdayNames = Array.from({length: 7}, (_, i) => new Date(2026, 11, 7 + i).toLocaleDateString(locale, {weekday: "narrow"}));
   const pickedDay: DayStat | undefined = month.days.find(d => d.date === (picked || p.todayKey));
   const cell = (d: DayStat | null, i: number) => {
-    if (!d) return <View key={i} style={{flex: 1, aspectRatio: 0.72}}/>;
+    if (!d) return <View key={i} style={{flex: 1, height: 62}}/>;
     const sel = d.date === (picked || p.todayKey);
     const isToday = d.date === p.todayKey;
+    const both = d.japMet && d.dhyanMet;
     return <Pressable key={d.date} accessibilityRole="button" disabled={d.future}
       accessibilityLabel={fmtDay(d.date, {day: "numeric", month: "long"}) + ": " + en(d.jap) + L(" जाप, ", " jap, ") + d.minutes + L(" मिनट ध्यान", " min dhyan")}
       onPress={() => setPicked(d.date)}
-      style={{flex: 1, aspectRatio: 0.72, borderRadius: 10, padding: 3, alignItems: "center", borderWidth: sel ? 1.5 : isToday ? 1 : 0, borderColor: sel ? c.gold : c.line, backgroundColor: d.japMet && d.dhyanMet ? "rgba(60,154,108,0.14)" : "transparent", opacity: d.future ? 0.35 : 1}}>
-      <Text style={{color: c.ink, fontSize: 13, fontWeight: isToday ? "800" : "600"}}>{Number(d.date.slice(8, 10))}</Text>
-      <Text numberOfLines={1} style={{color: d.japMet ? MET_COLOR : d.jap ? JAP_COLOR : c.muted, fontSize: 10, fontWeight: "700", marginTop: 1}}>{d.jap ? compactJap(d.jap) : "·"}</Text>
-      <Text numberOfLines={1} style={{color: d.dhyanMet ? MET_COLOR : d.minutes ? DHYAN_COLOR : c.muted, fontSize: 10, fontWeight: "700"}}>{d.minutes ? d.minutes + "′" : "·"}</Text>
+      style={{flex: 1, height: 62, borderRadius: 14, paddingTop: 6, alignItems: "center", borderWidth: sel ? 2 : 0, borderColor: c.gold,
+        backgroundColor: both ? (dark ? "rgba(129,201,149,0.16)" : "#E6F4EA") : isToday ? c.soft : "transparent", opacity: d.future ? 0.35 : 1}}>
+      <Text style={{color: isToday ? c.gold : c.ink, fontSize: 14, fontWeight: isToday ? "800" : "600"}}>{Number(d.date.slice(8, 10))}</Text>
+      {!d.future && d.jap > 0 && <Text numberOfLines={1} style={{color: d.japMet ? MET_COLOR : JAP_COLOR, fontSize: 10, fontWeight: "700", marginTop: 2}}>{compactJap(d.jap)}</Text>}
+      {!d.future && d.minutes > 0 && <Text numberOfLines={1} style={{color: d.dhyanMet ? MET_COLOR : DHYAN_COLOR, fontSize: 10, fontWeight: "700"}}>{d.minutes + L("मि", "m")}</Text>}
     </Pressable>;
   };
   const calendarView = <>
     <Card>
       {monthPager}
       <View style={{flexDirection: "row", marginBottom: 6}}>{weekdayNames.map((w, i) => <Text key={i} style={{flex: 1, textAlign: "center", color: c.muted, fontSize: 11, fontWeight: "700"}}>{w}</Text>)}</View>
-      {grid.map((row, r) => <View key={r} style={{flexDirection: "row", gap: 4, marginBottom: 4}}>{row.map((d, i) => cell(d, i))}</View>)}
+      {grid.map((row, r) => <View key={r} style={{flexDirection: "row", gap: 4, marginBottom: 6}}>{row.map((d, i) => cell(d, i))}</View>)}
       <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginTop: 8}}>
         <Text style={{color: JAP_COLOR, fontSize: 11, fontWeight: "700"}}>{L("ऊपर: जाप", "Top: jap")}</Text>
         <Text style={{color: DHYAN_COLOR, fontSize: 11, fontWeight: "700"}}>{L("नीचे: ध्यान (मिनट)", "Bottom: dhyan (min)")}</Text>
@@ -188,10 +190,10 @@ export default function TrendsScreen(p: Props) {
 
   return <>
     <SectionTitle title={L("ट्रेंड्स", "Trends")} sub={L("हर सप्ताह और महीने में आपका जाप और ध्यान", "Your jap and dhyan, week by week and month by month")}/>
-    <View style={{flexDirection: "row", backgroundColor: c.soft, borderRadius: 999, padding: 4, marginBottom: 14}}>
+    <View style={{flexDirection: "row", backgroundColor: c.surface2, borderRadius: 999, padding: 4, marginBottom: 14}}>
       {([["week", L("सप्ताह", "Week")], ["month", L("महीना", "Month")], ["calendar", L("कैलेंडर", "Calendar")]] as const).map(([k, label]) =>
-        <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected: view === k}} onPress={() => setView(k)} style={{flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center", backgroundColor: view === k ? c.surface : "transparent"}}>
-          <Text style={{color: c.ink, fontWeight: view === k ? "800" : "600"}}>{label}</Text>
+        <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected: view === k}} onPress={() => setView(k)} style={{flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center", backgroundColor: view === k ? (dark ? "#28344A" : "#D3E3FD") : "transparent"}}>
+          <Text style={{color: view === k ? (dark ? "#D2E3FC" : "#0B57D0") : c.muted, fontWeight: view === k ? "800" : "600"}}>{label}</Text>
         </Pressable>)}
     </View>
     {view === "week" ? weekView : view === "month" ? monthView : calendarView}
