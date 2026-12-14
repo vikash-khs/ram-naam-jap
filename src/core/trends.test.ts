@@ -1,4 +1,4 @@
-import {lastNDays, weeksOfMonth, calendarGrid, changePct, compactJap, minutesByDay, monthTrend, normalizeJapGoal, weekStart, weekTrend} from "./trends";
+import {yearTrend, lastNDays, weeksOfMonth, calendarGrid, changePct, compactJap, minutesByDay, monthTrend, normalizeJapGoal, weekStart, weekTrend} from "./trends";
 
 const at = (k: string, h = 7) => new Date(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10)), h).getTime();
 const rec = (date: string, jap: number, note = "") => ({date, jap, malas: 0, note, milestones: []});
@@ -70,5 +70,20 @@ describe("trends", () => {
     expect(w[0]).toEqual({start: "2026-12-07", end: "2026-12-13", jap: 46_399, minutes: 108});
     expect(w[1].start).toBe("2026-11-30");
     expect(w.length).toBe(2);
+  });
+});
+
+describe("year trend", () => {
+  it("adds up each month of the year and skips future months", () => {
+    const y = yearTrend(inp, goals, 0);
+    expect(y.year).toBe(2026);
+    expect(y.months[11]).toMatchObject({key: "2026-12", jap: 46_399, japMetDays: 2, countedDays: 13});
+    expect(y.months[10].jap).toBe(8_000);
+    expect(y.totalJap).toBe(54_399);
+    expect(y.bestMonth?.key).toBe("2026-12");
+    expect(yearTrend(inp, goals, 1).months.every(m => m.future)).toBe(true);
+    // Counting starts at the first active day (12 Nov), not 1 Jan.
+    expect(y.countedDays).toBe(19 + 13);
+    expect(y.months[0].countedDays).toBe(0);
   });
 });

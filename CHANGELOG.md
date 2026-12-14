@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.13.0 — Less clutter, anushthan, year view, Excel export (December 2026)
+
+### New
+- **Anushthan lengths.** The niyam card now lets you choose 11, 21, 30, 40 or 108 days before picking the daily jap
+  (5,000 / 10,000 / 21,000). When it ends, "Again for N days" restarts the same anushthan.
+- **Year view in Trends.** My activity now has Day / Week / Month / **Year**: twelve monthly bars for jap or dhyan,
+  days the goal was met, your best month, and a month-by-month list. Tap a month to open it.
+- **Daily history as Excel (CSV).** More → Backup → "Daily history as Excel (CSV)": one row per day with jap, malas,
+  chanting minutes, dhyan minutes, sessions and your note.
+
+### Removed (duplicates or rarely useful)
+- Progress → Journey: today's rings, the today/yesterday/week tiles, the 7-day chart, "This month", "Last 6 months"
+  and the 35-day grid. All of this is in **Trends** (Day / Week / Month / Year), which shows it better. Streaks,
+  big-day badges, jap by name, chanting time, jap sessions, personal records, history and achievements stay.
+- More → "Last seven days" (also in Trends).
+- The 8 pm streak reminder: the niyam reminders (6 and 8 pm) and naam mahima (every 2 hours) cover the evening.
+  Any already-scheduled streak reminder is cancelled.
+- Wisdom → downloadable photo gallery. The verses and teachings stay.
+
+No data is deleted; your jap, days, sessions and settings are unchanged.
+
+
 ## 1.12.0 — Google Fit dark mode and activity screens (December 2026)
 
 ### Changed
