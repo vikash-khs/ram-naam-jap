@@ -4,7 +4,7 @@ import Svg, {Circle} from "react-native-svg";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {Text} from "../components/AppText";
 import {en} from "../core/calculations";
-import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, addDays, calendarGrid, compactJap, lastNDays, monthTrend, weekTrend, weeksOfMonth, type DayStat} from "../core/trends";
+import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, addDays, calendarGrid, compactJap, lastNDays, monthTrend, weekTrend, weeksOfMonth, yearTrend, type DayStat} from "../core/trends";
 import {Card, Chip} from "./components";
 import {DATA, useTheme} from "./theme";
 
@@ -104,7 +104,8 @@ export default function TrendsScreen(p: Props) {
   const hi = p.language === "hi";
   const L = (h: string, e: string) => (hi ? h : e);
   const locale = hi ? "hi-IN" : "en-IN";
-  const [view, setView] = useState<"day" | "week" | "month">("week");
+  const [view, setView] = useState<"day" | "week" | "month" | "year">("week");
+  const [yearOffset, setYearOffset] = useState(0);
   const [metric, setMetric] = useState<Metric>("dhyan");
   const [dayKey, setDayKey] = useState(p.todayKey);
   const [weekOffset, setWeekOffset] = useState(0);
@@ -205,7 +206,7 @@ export default function TrendsScreen(p: Props) {
 
   /* ---------- My activity ---------- */
   const tabs = <View style={{flexDirection: "row", borderBottomWidth: 1, borderColor: c.line, marginBottom: 18}}>
-    {([["day", L("दिन", "Day")], ["week", L("सप्ताह", "Week")], ["month", L("महीना", "Month")]] as const).map(([k, label]) =>
+    {([["day", L("दिन", "Day")], ["week", L("सप्ताह", "Week")], ["month", L("महीना", "Month")], ["year", L("वर्ष", "Year")]] as const).map(([k, label]) =>
       <Pressable key={k} accessibilityRole="tab" accessibilityState={{selected: view === k}} onPress={() => setView(k)} style={{flex: 1, alignItems: "center", paddingVertical: 12}}>
         <Text style={{color: view === k ? c.ink : c.muted, fontSize: 18}}>{label}</Text>
         {view === k && <View style={{position: "absolute", bottom: -1, width: 40, height: 4, borderTopLeftRadius: 4, borderTopRightRadius: 4, backgroundColor: c.ink}}/>}
@@ -317,10 +318,40 @@ export default function TrendsScreen(p: Props) {
     </View>
   </>;
 
+  // Year: twelve monthly bars (tap one to open that month) and a month-by-month list
+  const yearData = yearTrend(inp, goals, yearOffset);
+  const nowMonth = parse(p.todayKey);
+  const monthLabels = yearData.months.map(m => new Date(yearData.year, m.month, 1).toLocaleDateString(locale, {month: "narrow"}));
+  const yearVal = (m: {jap: number; minutes: number}) => (metric === "dhyan" ? m.minutes : m.jap);
+  const yearTotal = metric === "dhyan" ? mins(yearData.totalMinutes) : en(yearData.totalJap) + L(" जाप", " jap");
+  const openMonth = (m: number) => {setMonthOffset((yearData.year - nowMonth.getFullYear()) * 12 + (m - nowMonth.getMonth())); setView("month");};
+  const yearView = <>
+    <Pager title={String(yearData.year)}
+      sub={<View style={{flexDirection: "row", alignItems: "center", gap: 4, marginTop: 4}}><Ionicons name={metric === "dhyan" ? "timer-outline" : "ellipse-outline"} size={16} color={color}/><Text style={{color: c.muted, fontSize: 15}}>{yearTotal}</Text></View>}
+      onPrev={() => setYearOffset(o => o - 1)} onNext={() => setYearOffset(o => Math.min(0, o + 1))} canNext={yearOffset < 0}
+      prevLabel={L("पिछला वर्ष", "Previous year")} nextLabel={L("अगला वर्ष", "Next year")}/>
+    <WeekBars values={yearData.months.map(yearVal)} goal={goalOf * 30} color={color} labels={monthLabels}
+      highlight={yearOffset === 0 ? nowMonth.getMonth() : undefined}
+      onPick={i => !yearData.months[i].future && openMonth(i)}
+      a11y={(metric === "dhyan" ? L("वर्ष का ध्यान: ", "Dhyan this year: ") : L("वर्ष का जाप: ", "Jap this year: ")) + yearData.months.filter(m => !m.future).map(m => new Date(yearData.year, m.month, 1).toLocaleDateString(locale, {month: "short"}) + " " + en(yearVal(m))).join(", ")}/>
+    {metricToggle}
+    <View style={{flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: 8}}>
+      <View style={{flex: 1, minWidth: 120}}><Text style={{color: c.ink, fontSize: 20}}>{(metric === "dhyan" ? yearData.dhyanMetDays : yearData.japMetDays) + " / " + yearData.countedDays}</Text><Text style={{color: c.muted, fontSize: 13}}>{L("दिन लक्ष्य पूरा", "days goal met")}</Text></View>
+      {yearData.bestMonth && <View style={{flex: 1, minWidth: 120}}><Text style={{color: c.ink, fontSize: 20}}>{new Date(yearData.year, yearData.bestMonth.month, 1).toLocaleDateString(locale, {month: "long"})}</Text><Text style={{color: c.muted, fontSize: 13}}>{L("सबसे अच्छा महीना (जाप)", "best month (jap)")}</Text></View>}
+    </View>
+    <View style={{borderTopWidth: 1, borderColor: c.line}}>
+      {yearData.months.filter(m => !m.future && (m.jap > 0 || m.minutes > 0)).reverse().map(m => <Pressable key={m.key} accessibilityRole="button" onPress={() => openMonth(m.month)} style={{paddingVertical: 14}}>
+        <Text style={{color: c.muted, fontSize: 15}}>{new Date(yearData.year, m.month, 1).toLocaleDateString(locale, {month: "long", year: "numeric"})}</Text>
+        <Text style={{color: c.ink, fontSize: 20, marginTop: 4}}>{valueText(yearVal(m))}</Text>
+        <Text style={{color, fontSize: 13, marginTop: 2}}>{(metric === "dhyan" ? m.dhyanMetDays : m.japMetDays) + L(" दिन लक्ष्य पूरा", " days goal met")}</Text>
+      </Pressable>)}
+    </View>
+  </>;
+
   return <>
     {summary}
     <Text accessibilityRole="header" style={{color: c.ink, fontSize: 22, marginTop: 10, marginBottom: 6}}>{L("मेरी साधना", "My activity")}</Text>
     {tabs}
-    {view === "day" ? dayView : view === "week" ? weekView : monthView}
+    {view === "day" ? dayView : view === "week" ? weekView : view === "month" ? monthView : yearView}
   </>;
 }

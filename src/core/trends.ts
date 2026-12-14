@@ -130,3 +130,32 @@ export function weeksOfMonth(days: DayStat[]): {start: string; end: string; jap:
   }
   return [...out.values()].sort((a, b) => (a.start < b.start ? 1 : -1));
 }
+
+export type MonthSum = {key: string; month: number; jap: number; minutes: number; japMetDays: number; dhyanMetDays: number; countedDays: number; future: boolean};
+/** A calendar year (`offset` years from the current one): the 12 months with totals and goal-met days. */
+export function yearTrend(inp: Inputs, goals: Goals, offset: number) {
+  const mins = minutesByDay(inp.sessions);
+  const stat = makeDayStat(inp, goals, mins);
+  const year = parse(inp.todayKey).getFullYear() + offset;
+  // Days before the first recorded jap or dhyan don't count as "goal missed".
+  const active = [...Object.keys(inp.days).filter(k => (inp.days[k]?.jap || 0) > 0), ...mins.keys(), ...(inp.todayJap > 0 ? [inp.todayKey] : [])].sort();
+  const firstActive = active.find(k => k >= "2000-01-01") || inp.todayKey; // ignore broken timestamps (e.g. epoch 0)
+  const months: MonthSum[] = Array.from({length: 12}, (_, m) => {
+    const len = new Date(year, m + 1, 0).getDate();
+    const days = Array.from({length: len}, (_, i) => stat(dayKey(new Date(year, m, i + 1)))).filter(d => !d.future && d.date >= firstActive);
+    return {
+      key: `${year}-${String(m + 1).padStart(2, "0")}`, month: m,
+      jap: days.reduce((t, d) => t + d.jap, 0), minutes: days.reduce((t, d) => t + d.minutes, 0),
+      japMetDays: days.filter(d => d.japMet).length, dhyanMetDays: days.filter(d => d.dhyanMet).length,
+      countedDays: days.length, future: days.length === 0
+    };
+  });
+  const totalJap = months.reduce((t, m) => t + m.jap, 0);
+  const totalMinutes = months.reduce((t, m) => t + m.minutes, 0);
+  const bestMonth = months.reduce<MonthSum | null>((b, m) => (m.jap > 0 && (!b || m.jap > b.jap) ? m : b), null);
+  return {
+    year, months, totalJap, totalMinutes, bestMonth,
+    japMetDays: months.reduce((t, m) => t + m.japMetDays, 0), dhyanMetDays: months.reduce((t, m) => t + m.dhyanMetDays, 0),
+    countedDays: months.reduce((t, m) => t + m.countedDays, 0)
+  };
+}

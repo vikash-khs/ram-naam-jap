@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useRef, useState} from "react";
 import {
-  Alert, Animated, AppState, Easing, Image, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share,
+  Alert, Animated, AppState, Easing, LayoutAnimation, Linking, Modal, Platform, Pressable, ScrollView, Share,
   UIManager, Vibration, View, useColorScheme
 } from "react-native";
 import {LinearGradient} from "expo-linear-gradient";
@@ -20,7 +20,7 @@ import {TiroDevanagariHindi_400Regular} from "@expo-google-fonts/tiro-devanagari
 import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, clearData, initialData, loadData, saveData} from "./core/storage";
-import {dayKey, en, milestoneCrossings, isLakhMilestone, MILESTONE_STEP, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, heatLevel, WEEKDAY_HI, WEEKDAY_EN, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, nextStreakReminder, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
+import {dayKey, en, milestoneCrossings, isLakhMilestone, MILESTONE_STEP, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
 import {mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
@@ -28,17 +28,18 @@ import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker,
 import {t} from "./core/i18n";
 import {addJap, reachesGoal, removeJap} from "./core/japCount";
 import {prepareImport} from "./core/backupImport";
-import {monthSummary, monthTotals, personalRecords} from "./core/stats";
+import {personalRecords} from "./core/stats";
 import {HAPTIC_STRENGTHS, hapticLabel, freshMilestone, type HapticStrength} from "./core/haptics";
 import {addChantTime, paceJapPerMin, minutesToGoal, formatDuration, weekSummary, nextWeeklySummary} from "./core/pace";
 import {updateJapWidget} from "./widget/taskHandler";
 import {getInstallId} from "./services/installId";
 import {withTimeout} from "./core/timeout";
+import {historyCsv} from "./core/csvExport";
 
-import {DATA, GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
+import {GOLD, night, paletteFor, ThemeContext} from "./ui/theme";
 import {s} from "./ui/styles";
 import TrendsScreen from "./ui/TrendsScreen";
-import {ActivityRing, Button, Card, Chip, ModalHeader, SectionTitle, Toggle} from "./ui/components";
+import {Button, Card, Chip, ModalHeader, SectionTitle, Toggle} from "./ui/components";
 import {settle, writerFor} from "./core/ledger";
 import {historyMonths, achievements, type Achievement} from "./core/history";
 import {startJapSession, pauseJapSession, resumeJapSession, japSessionElapsedMs, countInJapSession, finishJapSession, summarizeJapSession, type JapSessionRecord} from "./core/japSession";
@@ -46,11 +47,10 @@ import {NAAMS, naamInfo, naamTheme, shortNaam, centerFontSize, cleanCustomNaam, 
 import AlwaysOnJap from "./components/AlwaysOnJap";
 import {onAuthStateChanged, type User} from "firebase/auth";
 import {useNetInfo} from "@react-native-community/netinfo";
-import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, scheduleStreakReminder, cancelStreakReminder, setQuietMode, scheduleWeeklySummary, cancelWeeklySummary, scheduleMahimaReminders, cancelMahimaReminders, scheduleNiyamReminders, cancelNiyamReminders} from "./core/notifications";
-import {niyamProgress, NIYAM_TARGETS, MAHIMA_MESSAGE_COUNT} from "./core/mahima";
+import {prepareNotifications, scheduleBell, cancelBell, scheduleDailyReminder, cancelDailyReminder, setForegroundBellSound, cancelStreakReminder, setQuietMode, scheduleWeeklySummary, cancelWeeklySummary, scheduleMahimaReminders, cancelMahimaReminders, scheduleNiyamReminders, cancelNiyamReminders} from "./core/notifications";
+import {niyamProgress, NIYAM_TARGETS, NIYAM_DAY_CHOICES, MAHIMA_MESSAGE_COUNT} from "./core/mahima";
 import dohas from "./data/dohas.json";
 import premanandTeachings from "./data/premanand-teachings.json";
-import premanandPhotos from "./data/premanand-photos.json";
 
 /** Short, shareable reason for a failed cloud call (Firebase error code, or the first words of the message). */
 const syncErrorCode=(e:unknown)=>{const x=e as {code?:string;message?:string};return (x?.code||x?.message||"unknown").toString().slice(0,60);};
@@ -79,7 +79,6 @@ function AppShell(){
   const [naamOpen,setNaamOpen]=useState(false);
   const [addOpen,setAddOpen]=useState(false);
   const [goalEdit,setGoalEdit]=useState(false);
-  const [pickedDay,setPickedDay]=useState<string|null>(null);
   const [addDraft,setAddDraft]=useState("");
   const [toast,setToast]=useState<{text:string;undo?:()=>void}|null>(null);
   const toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
@@ -128,7 +127,6 @@ function AppShell(){
   const [historyMonthsShown,setHistoryMonthsShown]=useState(3);
   const [achievementsOpen,setAchievementsOpen]=useState(false);
   const [voiceTab,setVoiceTab]=useState<"मानस"|"महाराज जी">("मानस");
-  const [photoBusy,setPhotoBusy]=useState(false);
   const [authReady,setAuthReady]=useState(false);
   const [authUser,setAuthUser]=useState<User|null>(null);
   const [dataOwnerUid,setDataOwnerUid]=useState<string|null>(null);
@@ -271,8 +269,8 @@ function AppShell(){
     if(!ready||!notifReady)return;
     (async()=>{
       try{
-        if(data.streakReminder)await scheduleStreakReminder(nextStreakReminder(new Date(),data.todayJap),data.streak,data.language);
-        else await cancelStreakReminder();
+        // The 8 pm streak reminder was removed in 1.13.0 (the niyam and naam-mahima reminders cover the evening).
+        await cancelStreakReminder();
       }catch{}
     })();
   },[ready,notifReady,data.streakReminder,data.todayJap>0,data.todayKey,data.language,data.streak]);
@@ -633,36 +631,6 @@ function AppShell(){
     setData(d=>withSession(d,removeJap(d,1,d.lastNaam||d.naam,yesterdayKey())));
     if(data.vibration)Haptics.selectionAsync();
   };
-  const downloadMaharajGallery=async()=>{
-    if(photoBusy)return;
-    setPhotoBusy(true);
-    try{
-      const directory=(FileSystem.documentDirectory||"")+"maharaj-gallery/";
-      const folder=await FileSystem.getInfoAsync(directory);
-      if(!folder.exists)await FileSystem.makeDirectoryAsync(directory,{intermediates:true});
-      let saved=0;
-      for(const photo of premanandPhotos as {id:string;fileName:string;url:string}[]){
-        const cached=data.maharajPhotoUris?.[photo.id];
-        if(cached){
-          const info=await FileSystem.getInfoAsync(cached);
-          if(info.exists){saved++;continue;}
-        }
-        const destination=directory+photo.fileName;
-        try{
-          const result=await FileSystem.downloadAsync(photo.url,destination);
-          if(result.status>=200&&result.status<300){
-            setData(d=>({...d,maharajPhotoUris:{...(d.maharajPhotoUris||{}),[photo.id]:destination}}));
-            saved++;
-          }
-        }catch{
-          // Keep going; another image may still be available.
-        }
-      }
-      Alert.alert(L("चित्र सेव हो गए 🙏","Photos saved 🙏"),saved+L(" चित्र फ़ोन में सेव हैं और अगली बार ऑफलाइन भी खुलेंगे।"," The photos are saved on your phone and will open offline next time."));
-    }catch{
-      Alert.alert(L("चित्र डाउनलोड नहीं हो पाए","Photos could not be downloaded"),L("पहली बार चित्र सेव करने के लिए इंटरनेट चालू करें। डाउनलोड होने के बाद चित्र ऑफलाइन उपलब्ध रहेंगे।","Turn on the internet to save the photos the first time. After that they are available offline."));
-    }finally{setPhotoBusy(false);}
-  };
   const shareVerse=async(text:string,source:string)=>{
     try{await Share.share({message:text+"\n\n— "+source+L("\nराम नाम साधना","\nRam Naam Sadhana")});}catch{}
   };
@@ -699,6 +667,12 @@ function AppShell(){
     await FileSystem.writeAsStringAsync(uri,JSON.stringify(data,null,2));
     await Sharing.shareAsync(uri);
   };
+  const exportCsv=async()=>{
+    if(!FileSystem.documentDirectory){Alert.alert(L("त्रुटि","Error"),L("Backup storage उपलब्ध नहीं है।","Backup storage is not available."));return;}
+    const uri=FileSystem.documentDirectory+"ram-naam-jap-history.csv";
+    await FileSystem.writeAsStringAsync(uri,historyCsv(data.days,{date:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday,note:data.note},data.sessions));
+    await Sharing.shareAsync(uri,{mimeType:"text/csv",dialogTitle:L("दैनिक इतिहास (Excel)","Daily history (Excel)")});
+  };
   const importData=async()=>{
     const r=await DocumentPicker.getDocumentAsync({type:"application/json",copyToCacheDirectory:true});
     if(r.canceled)return;
@@ -723,31 +697,15 @@ function AppShell(){
   const todayMalaValue=data.beadIndex===0&&data.todayJap>0?malaSize:data.beadIndex;
   const todayGoalPct=Math.min(100,data.todayJap/(data.dailyGoal*malaSize)*100);
   const clock=new Date(now);
-  const days=Array.from({length:7},(_,i)=>{
-    const dt=new Date();dt.setDate(dt.getDate()-6+i);const key=dayKey(dt),rec=data.days[key];
-    return {key,jap:key===data.todayKey?data.todayJap:(rec?.jap||0),malas:key===data.todayKey?data.malasToday:(rec?.malas||0),note:key===data.todayKey?data.note:(rec?.note||"")};
-  });
-  const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
-  const yesterdayJap=data.days[dayKey(yesterday)]?.jap||0;
-  const this7=days.reduce((a,x)=>a+x.jap,0);
-  const weekEnd=new Date(clock.getFullYear(),clock.getMonth(),clock.getDate(),23,59,59,999);
-  const weekStart=new Date(weekEnd);weekStart.setDate(weekStart.getDate()-13);weekStart.setHours(0,0,0,0);
-  const previousWeekEnd=new Date(weekEnd);previousWeekEnd.setDate(previousWeekEnd.getDate()-7);
-  const previous7=Object.entries(data.days).filter(([key])=>{
-    const d=new Date(key+"T12:00:00");return d>=weekStart&&d<=previousWeekEnd;
-  }).reduce((a,[,v])=>a+v.jap,0);
   const pace=paceJapPerMin(data.todayJap,data.chantSecToday);
   const toGoalMin=minutesToGoal(data.dailyGoal*(data.malaSize||MALA)-data.todayJap,pace);
   const week=weekSummary(data.days,{key:data.todayKey,jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday},clock);
   const todayLive={key:data.todayKey,jap:data.todayJap,malas:data.malasToday};
-  const month=monthSummary(data.days,todayLive,clock,data.dailyGoal*(data.malaSize||MALA));
-  const months=monthTotals(data.days,todayLive,clock,6);
   const records=personalRecords(data.days,todayLive,data.streak);
   const fmtDay=(k:string)=>k?new Date(k+"T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{day:"numeric",month:"short",year:"numeric"}):"—";
   const fmtMonth=(ym:string)=>ym?new Date(ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"long",year:"numeric"}):"—";
   const verses=dohas as {text:string;source:string;verseType?:string;meaning?:string;sourceUrl?:string;sourceEn?:string;verseTypeEn?:string;meaningEn?:string}[];
   const teachings=premanandTeachings as {text:string;label:string;topic:string;source:string;sourceUrl:string;textEn?:string;labelEn?:string;topicEn?:string}[];
-  const gallery=premanandPhotos as {id:string;title:string;caption:string;fileName:string;url:string;credit:string;license:string;page:string}[];
   const doha=verses[data.dohaIndex%verses.length];
   const timerText=String(Math.floor(remainingMs/60000)).padStart(2,"0")+":"+String(Math.floor(remainingMs/1000)%60).padStart(2,"0");
 
@@ -794,7 +752,8 @@ function AppShell(){
             </Animated.View>
           </View>
   );
-  const startNiyam=(target:number)=>setData(d=>({...d,niyam:{target,days:30,start:d.todayKey}}));
+  const [niyamDays,setNiyamDays]=useState(30);
+  const startNiyam=(target:number,days:number=niyamDays)=>setData(d=>({...d,niyam:{target,days,start:d.todayKey}}));
   const confirmEndNiyam=()=>Alert.alert(L("नियम समाप्त करें?","End the niyam?"),L("आपका जाप और इतिहास सुरक्षित रहेगा, केवल नियम की गिनती और याद दिलाना बंद होगा।","Your jap and history stay; only the niyam tracker and its reminders stop."),[
     {text:L("रहने दें","Keep it"),style:"cancel"},
     {text:L("समाप्त करें","End niyam"),style:"destructive",onPress:()=>setData(d=>({...d,niyam:null}))}
@@ -802,8 +761,13 @@ function AppShell(){
   /** Niyam card on Home: day X of 30, today's progress toward the daily target, completed and missed days. */
   const renderNiyamCard=()=>{
     if(!data.niyam)return <Card>
-      <Text style={[s.sectionTitle,{color:c.ink}]}>{L("30 दिन का नियम","30-day niyam")}</Text>
+      <Text style={[s.sectionTitle,{color:c.ink}]}>{L("नियम / अनुष्ठान","Niyam / anushthan")}</Text>
       <Text style={[s.sectionSub,{color:c.muted,marginBottom:12}]}>{L("रोज़ एक तय संख्या में जाप का संकल्प। शाम तक अधूरा रहे तो 6 और 8 बजे याद दिलाएँगे।","Commit to a fixed number of jap every day. If it isn't done by evening, you'll be reminded at 6 and 8 pm.")}</Text>
+      <Text style={{color:c.muted,fontSize:12,fontWeight:"700",marginBottom:6}}>{L("कितने दिन","How many days")}</Text>
+      <View style={{flexDirection:"row",flexWrap:"wrap",gap:8,marginBottom:12}}>
+        {NIYAM_DAY_CHOICES.map(n=><Chip key={n} label={L(n+" दिन",n+" days")} active={niyamDays===n} onPress={()=>setNiyamDays(n)}/>)}
+      </View>
+      <Text style={{color:c.muted,fontSize:12,fontWeight:"700",marginBottom:6}}>{L("रोज़ कितना जाप — दबाकर शुरू करें","Jap each day — tap to start")}</Text>
       <View style={{flexDirection:"row",flexWrap:"wrap",gap:8}}>
         {NIYAM_TARGETS.map(t=><Pressable key={t} accessibilityRole="button" accessibilityLabel={L("रोज़ "+en(t)+" जाप का नियम शुरू करें","Start a niyam of "+en(t)+" jap a day")} onPress={()=>startNiyam(t)} style={({pressed})=>[s.sessionStart,{borderColor:t===10_000?c.gold:c.line,marginTop:0,marginBottom:0},pressed&&s.pressed]}><Text style={[s.sessionStartText,{color:c.ink}]}>{L("रोज़ "+en(t),en(t)+" a day")}</Text></Pressable>)}
       </View>
@@ -823,7 +787,7 @@ function AppShell(){
         <Text style={{color:p.metToday?"#3C9A6C":c.ink,fontSize:14,fontWeight:"700",marginTop:10}}>{p.metToday?L("✓ आज का नियम पूरा — जय श्री राम","✓ Today's niyam is done — Jai Shri Ram"):L("आज "+en(p.today)+" / "+en(p.target)+" · "+en(p.remainingToday)+" बाकी — समय व्यर्थ न करें 🙏","Today "+en(p.today)+" / "+en(p.target)+" · "+en(p.remainingToday)+" to go — don't let the day slip 🙏")}</Text>
       </>}
       <View style={{flexDirection:"row",gap:16,marginTop:12}}>
-        {p.finished&&<Pressable accessibilityRole="button" onPress={()=>startNiyam(data.niyam!.target)}><Text style={{color:c.gold,fontWeight:"700"}}>{L("नया 30 दिन का नियम","Start another 30 days")}</Text></Pressable>}
+        {p.finished&&<Pressable accessibilityRole="button" onPress={()=>startNiyam(data.niyam!.target,data.niyam!.days)}><Text style={{color:c.gold,fontWeight:"700"}}>{L("फिर से "+data.niyam!.days+" दिन","Again for "+data.niyam!.days+" days")}</Text></Pressable>}
         <Pressable accessibilityRole="button" onPress={confirmEndNiyam}><Text style={{color:c.muted,fontWeight:"600"}}>{p.finished?L("बंद करें","Close"):L("नियम समाप्त करें","End niyam")}</Text></Pressable>
       </View>
     </Card>;
@@ -1154,32 +1118,10 @@ function AppShell(){
             </View>
           </Card>)}
         </>}
-        <Card>
-          <SectionTitle title={L("प्रेमानंद जी महाराज के चित्र","Photos of Premanand Ji Maharaj")} sub={L("सार्वजनिक CC0 चित्र • Beenu2024","Public CC0 photos • Beenu2024")}/>
-          <Text style={[s.helperText,{color:c.muted,marginTop:0}]}>{L("चित्र Wikimedia Commons पर CC0 1.0 के अंतर्गत उपलब्ध हैं। एक बार डाउनलोड करने के बाद इन्हें बिना इंटरनेट के देखा जा सकेगा।","The photos are on Wikimedia Commons under CC0 1.0. After downloading once, you can view them without internet.")}</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:12,paddingVertical:10}}>
-            {gallery.map(photo=><View key={photo.id} style={[s.premanandPhotoCard,{backgroundColor:c.surface2,borderColor:c.line}]}>
-              <Image source={{uri:data.maharajPhotoUris?.[photo.id]||photo.url}} style={s.premanandPhoto}/>
-              <Text style={[s.historyTitle,{color:c.ink,marginTop:8}]}>{L(photo.title,(photo as {titleEn?:string}).titleEn||photo.title)}</Text>
-              <Text style={[s.historySub,{color:c.muted}]}>{L(photo.caption,(photo as {captionEn?:string}).captionEn||photo.caption)}</Text>
-              <Text style={[s.historySub,{color:c.muted}]}>{L("श्रेय:","Credit:")} {photo.credit} • {photo.license}</Text>
-              <Pressable onPress={()=>Linking.openURL(photo.page)} style={{marginTop:7}}><Text style={{color:c.gold,fontSize:11,fontWeight:"800"}}>{L("लाइसेंस / स्रोत ↗","License / source ↗")}</Text></Pressable>
-            </View>)}
-          </ScrollView>
-          <Button label={photoBusy?L("चित्र डाउनलोड हो रहे हैं…","Downloading photos…"):L("चित्र ऑफलाइन सेव करें","Save photos offline")} onPress={downloadMaharajGallery}/>
-          <Text style={[s.helperText,{color:c.muted}]}>{L("पहली बार डाउनलोड के लिए इंटरनेट चाहिए।","Internet is needed for the first download.")}</Text>
-        </Card>
       </>}
 
       {tab==="प्रगति"&&progressView==="journey"&&<>
         <SectionTitle title={L("आपकी साधना का सफ़र","Your sadhana journey")} sub={L("छोटे अभ्यास, गहरी शांति","Small practice, deep peace")}/>
-        <View style={[s.ringsCard,{backgroundColor:c.surface,borderColor:c.line}]}>
-          <View style={s.ringPair}>
-            <ActivityRing label={L("जप","Jap")} value={data.todayJap} goal={data.dailyGoal*malaSize} color={dark?DATA.japDark:DATA.jap} unit={L("जाप","jap")}/>
-            <ActivityRing label={L("ध्यान","Dhyan")} value={minutesToday} goal={data.dhyanGoal} color={dark?DATA.dhyanDark:DATA.dhyan} unit={L("मिनट","min")}/>
-          </View>
-          <Text style={[s.helperText,{color:c.muted,textAlign:"center"}]}>{L("आज की साधना • दैनिक लक्ष्य के सापेक्ष","Today's sadhana • compared with your daily goal")}</Text>
-        </View>
         <View style={s.journeyLinks}>
           <Pressable accessibilityRole="button" accessibilityLabel={L("साधना इतिहास खोलें","Open sadhana history")} onPress={()=>{setHistoryMonthsShown(3);setHistoryOpen(true);}} style={({pressed})=>[s.journeyLink,{backgroundColor:c.surface,borderColor:c.line},pressed&&s.pressed]}>
             <Ionicons name="calendar-outline" size={20} color={c.gold}/><View style={{flex:1}}><Text style={[s.journeyLinkTitle,{color:c.ink}]}>{L("इतिहास","History")}</Text><Text style={[s.journeyLinkSub,{color:c.muted}]}>{L("हर दिन का जाप","Every day's jap")}</Text></View>
@@ -1188,41 +1130,6 @@ function AppShell(){
             <Ionicons name="ribbon-outline" size={20} color={c.gold}/><View style={{flex:1}}><Text style={[s.journeyLinkTitle,{color:c.ink}]}>{L("उपलब्धियाँ","Achievements")}</Text><Text style={[s.journeyLinkSub,{color:c.muted}]}>{earnedCount+" / "+achievementList.length+L(" प्राप्त"," earned")}</Text></View>
           </Pressable>
         </View>
-        <View style={s.metricGrid}>
-          <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("आज","Today")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.todayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
-          <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("कल","Yesterday")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(yesterdayJap)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
-          <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("इस सप्ताह","This week")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(this7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
-          <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("पिछला सप्ताह","Last week")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(previous7)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("जाप","jap")}</Text></Card>
-        </View>
-        <Card><SectionTitle title={L("सात दिनों की लय","Your 7-day rhythm")} sub={L("हर बार लौटना ही अभ्यास है","Coming back each time is the practice")}/>
-          <View style={s.chart}>{days.map(d=>{
-            const max=Math.max(1,...days.map(x=>x.jap));
-            return <View key={d.key} style={s.barColumn}>
-              <Text style={[s.barValue,{color:c.muted}]}>{d.jap?en(d.jap):"·"}</Text>
-              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#4285F4","#1A73E8"]} style={[s.barFill,{height:Math.max(d.jap?6:2,105*d.jap/max)}]}/></View>
-              <Text style={[s.barDay,{color:c.muted}]}>{d.key.slice(8)}</Text>
-            </View>;
-          })}</View>
-        </Card>
-        <Card><SectionTitle title={L("इस महीने","This month")} sub={L(month.elapsed+" दिनों में","Over "+month.elapsed+" days so far")}/>
-          <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:12}}>
-            {[[L("जाप","Jap"),en(month.jap)],[L("माला","Malas"),en(month.malas)],[L("सक्रिय दिन","Active days"),month.active+"/"+month.elapsed],[L("औसत / दिन","Avg / day"),en(month.avgPerDay)]].map(([k,v])=><View key={k} style={{flex:1}}><Text style={[s.metricLabel,{color:c.muted}]}>{k}</Text><Text numberOfLines={1} adjustsFontSizeToFit style={{color:c.ink,fontSize:18,fontWeight:"800",marginTop:4}}>{v}</Text></View>)}
-          </View>
-          <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}><Text style={{color:c.ink,fontWeight:"700"}}>{L("लक्ष्य पूरा","Goal met")}</Text><Text style={{color:c.ink,fontWeight:"800"}}>{month.goalPct}%  <Text style={{color:c.muted,fontWeight:"500"}}>({month.goalDays}/{month.elapsed} {L("दिन","days")})</Text></Text></View>
-          <View accessibilityLabel={L("इस महीने लक्ष्य "+month.goalPct+"% दिनों में पूरा","Goal met on "+month.goalPct+"% of days this month")} style={{height:8,borderRadius:4,backgroundColor:c.soft,overflow:"hidden"}}><View style={{height:8,borderRadius:4,backgroundColor:c.gold,width:`${Math.max(month.goalPct?3:0,month.goalPct)}%` as `${number}%`}}/></View>
-          {month.lastMonth>0&&<Text style={[s.helperText,{color:c.muted,marginTop:10}]}>{L("पिछला महीना: "+en(month.lastMonth)+" जाप","Last month: "+en(month.lastMonth)+" jap")}</Text>}
-        </Card>
-        <Card><SectionTitle title={L("पिछले 6 महीने","Last 6 months")} sub={L("हर महीने का कुल जाप","Total jap each month")}/>
-          <View style={s.chart}>{months.map(m=>{
-            const max=Math.max(1,...months.map(x=>x.jap));
-            const label=new Date(m.ym+"-15T12:00:00").toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{month:"short"});
-            return <View key={m.ym} accessible accessibilityLabel={label+": "+en(m.jap)} style={s.barColumn}>
-              <Text numberOfLines={1} adjustsFontSizeToFit style={[s.barValue,{color:c.muted}]}>{m.jap?(m.jap>=100000?(m.jap/100000).toFixed(1)+L("ला","L"):m.jap>=1000?Math.round(m.jap/1000)+"k":en(m.jap)):"·"}</Text>
-              <View style={[s.barTrack,{backgroundColor:c.soft}]}><LinearGradient colors={["#4285F4","#1A73E8"]} style={[s.barFill,{height:Math.max(m.jap?6:2,105*m.jap/max)}]}/></View>
-              <Text numberOfLines={1} style={[s.barDay,{color:c.muted}]}>{label}</Text>
-            </View>;
-          })}</View>
-        </Card>
         <View style={s.metricGrid}>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("वर्तमान क्रम","Current streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(data.streak)}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
           <Card style={s.metricCard}><Text style={[s.metricLabel,{color:c.muted}]}>{L("सबसे लंबा क्रम","Longest streak")}</Text><Text style={[s.metricValue,{color:c.ink}]}>{en(Math.max(data.streak,longestStreak(data.days,data.todayKey,data.todayJap)))}</Text><Text style={[s.metricUnit,{color:c.muted}]}>{L("दिन","days")}</Text></Card>
@@ -1281,37 +1188,6 @@ function AppShell(){
                 <Text style={{color:c.muted,fontSize:12,marginTop:2}}>{sum.perMin>0?sum.perMin+L(" जाप/मिनट"," jap/min"):""}</Text></View>
             </View>;})}
         </Card>}
-        <Card><SectionTitle title={L("पिछले 35 दिन","Last 35 days")} sub={L("गहरा रंग = लक्ष्य के निकट या पूर्ण","Darker = closer to or reached your goal")}/>
-          {(()=>{
-            const goalJap=data.dailyGoal*(data.malaSize||108);
-            const cells=lastNDays(data.days,35,new Date(),data.todayJap);
-            const active=cells.filter(x=>x.jap>0).length;
-            const hit=cells.filter(x=>heatLevel(x.jap,goalJap)===3).length;
-            const opacity=[0,0.28,0.6,1];
-            return <>
-              <View style={{flexDirection:"row",justifyContent:"space-between",marginBottom:6}}>{(data.language==="en"?WEEKDAY_EN:WEEKDAY_HI).map((w,i)=><Text key={i} style={{width:`${100/7}%` as `${number}%`,textAlign:"center",fontSize:11,color:c.muted}}>{w}</Text>)}</View>
-              <View style={{flexDirection:"row",flexWrap:"wrap"}} accessibilityLabel={L("पिछले 35 दिनों में ","In the last 35 days, ")+active+L(" दिन जप हुआ, "," days with jap, ")+hit+L(" दिन लक्ष्य पूर्ण"," days goal met")}>
-                {Array.from({length:cells[0].weekday}).map((_,i)=><View key={"pad"+i} style={{width:`${100/7}%` as `${number}%`,aspectRatio:1}}/>)}
-                {cells.map(cell=>{
-                  const lvl=heatLevel(cell.jap,goalJap);
-                  return <Pressable key={cell.key} accessibilityRole="button" accessibilityLabel={cell.key+": "+en(cell.jap)+L(" जाप"," jap")} onPress={()=>setPickedDay(p=>p===cell.key?null:cell.key)} style={{width:`${100/7}%` as `${number}%`,aspectRatio:1,padding:3}}>
-                    <View style={{flex:1,borderRadius:8,backgroundColor:c.soft,overflow:"hidden",borderWidth:cell.key===pickedDay?2:cell.key===cells[cells.length-1].key?1.5:0,borderColor:cell.key===pickedDay?c.ink:c.accent}}><View style={{flex:1,backgroundColor:c.gold,opacity:opacity[lvl]}}/></View>
-                    </Pressable>;
-                })}
-              </View>
-              {pickedDay&&(()=>{
-                const rec=pickedDay===data.todayKey?{jap:data.todayJap,malas:data.malasToday,sec:data.chantSecToday}:data.days[pickedDay];
-                const dt=new Date(pickedDay+"T12:00:00");
-                const label=dt.toLocaleDateString(data.language==="en"?"en-IN":"hi-IN",{weekday:"short",day:"numeric",month:"short"});
-                return <View style={{backgroundColor:c.soft,borderRadius:14,padding:12,marginTop:6,marginBottom:6}}>
-                  <Text style={{color:c.ink,fontWeight:"800"}}>{label}</Text>
-                  <Text style={{color:c.muted,marginTop:2}}>{rec&&rec.jap>0?en(rec.jap)+L(" जाप · "," jap · ")+en(rec.malas||0)+L(" माला"," malas")+((rec.sec||0)>=60?" · "+formatDuration(rec.sec||0,data.language):""):L("इस दिन जप नहीं हुआ","No jap on this day")}</Text>
-                </View>;
-              })()}
-              <Text style={[s.helperText,{color:c.muted,marginTop:4}]}>{active} {L("दिन जप किया","days with jap")}  ·  {hit} {L("दिन लक्ष्य पूर्ण","days goal met")}</Text>
-            </>;
-          })()}
-        </Card>
         <Card><SectionTitle title={L("व्यक्तिगत रिकॉर्ड","Personal records")} sub={L("आपकी अब तक की सबसे अच्छी साधना","Your best practice so far")}/>
           {records.activeDays===0?<Text style={[s.helperText,{color:c.muted}]}>{L("पहला जाप करते ही आपके रिकॉर्ड यहाँ दिखेंगे।","Your records appear here after your first jap.")}</Text>:
           [[L("सर्वश्रेष्ठ दिन","Best day"),en(records.bestDay.jap)+L(" जाप"," jap"),fmtDay(records.bestDay.key)],
@@ -1338,12 +1214,6 @@ function AppShell(){
             style={[s.noteInput,{color:c.ink,borderColor:c.line,backgroundColor:c.surface2}]}/>
           <Text accessibilityLiveRegion="polite" style={[s.helperText,{color:c.muted}]}>{L("आपके नोट अपने आप इसी फ़ोन में सेव होते हैं। यह निजी नोट आपके Google खाते के क्लाउड बैकअप में भी शामिल है।","Your notes save automatically on this phone. This private note is also included in your Google account's cloud backup.")}</Text>
         </Card>
-        <Card><SectionTitle title={L("पिछले सात दिन","Last seven days")} sub={L("आपकी साधना डायरी","Your sadhana diary")}/>
-          {days.slice().reverse().map(d=><View key={d.key} style={[s.dayRow,{borderBottomColor:c.line}]}>
-            <View style={{flex:1}}><Text style={[s.historyTitle,{color:c.ink}]}>{d.key===data.todayKey?L("आज","Today"):d.key} · {en(d.malas)} {L("माला","malas")}</Text><Text style={[s.historySub,{color:c.muted}]}>{en(d.jap)} {L("जाप","jap")}</Text>{!!d.note&&<Text style={[s.notePreview,{color:c.muted}]} numberOfLines={2}>{d.note}</Text>}</View>
-            <Text style={{color:c.gold,fontWeight:"800"}}>{d.jap>0?"✦":"—"}</Text>
-          </View>)}
-        </Card>
         <Card><SectionTitle title={L("सेटिंग और अनुभव","Settings")} sub={L("अपने अभ्यास को अपनी तरह रखें","Keep your practice your way")}/>
 <Text style={[s.sectionSub,{color:c.gold,fontWeight:"800",letterSpacing:0.6,marginTop:12,marginBottom:6}]}>{L("जप","Jap")}</Text>
           <Text style={[s.settingLabel,{color:c.ink}]}>{t(data.language,"malaSize")}</Text>
@@ -1358,7 +1228,6 @@ function AppShell(){
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("माला पूर्ण होने पर ध्वनि","Sound when a mala completes")}</Text>
           <TonePicker value={data.malaTone} options={malaToneOptions} onPick={t=>setData(d=>({...d,malaTone:t}))}/>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("क्रम (स्ट्रीक) दिखाएँ","Show streak")} accessibilityState={{checked:data.showStreak}} onPress={()=>setData(d=>({...d,showStreak:!d.showStreak}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("क्रम (स्ट्रीक) दिखाएँ","Show streak")}</Text><Toggle on={data.showStreak}/></Pressable>
-          <Pressable accessibilityRole="switch" accessibilityLabel={L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")} accessibilityState={{checked:data.streakReminder}} onPress={()=>setData(d=>({...d,streakReminder:!d.streakReminder}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("शाम 8 बजे क्रम याद दिलाएँ (अगर जाप नहीं हुआ)","Evening streak reminder at 8 pm (if no jap yet)")}</Text><Toggle on={data.streakReminder}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("हर 2 घंटे नाम-महिमा याद दिलाएँ (सुबह 6 से रात 10)","Naam mahima reminder every 2 hours (6 am to 10 pm)")} accessibilityState={{checked:data.mahimaReminders}} onPress={()=>setData(d=>({...d,mahimaReminders:!d.mahimaReminders}))} style={[s.settingToggle,{borderColor:c.line}]}><View style={{flex:1,paddingRight:8}}><Text style={{color:c.ink,fontWeight:"700"}}>{L("हर 2 घंटे नाम-महिमा (सुबह 6 से रात 10)","Naam mahima every 2 hours (6 am–10 pm)")}</Text><Text style={{color:c.muted,fontSize:12,marginTop:2}}>{L("गीता, रामचरितमानस और प्रेमानंद जी के भाव-सार से "+en(MAHIMA_MESSAGE_COUNT)+" अलग संदेश, स्रोत सहित","From the Gita, Ramcharitmanas and Premanand Ji's teachings (summarised): "+en(MAHIMA_MESSAGE_COUNT)+" different messages, each with its source")}</Text></View><Toggle on={data.mahimaReminders}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")} accessibilityState={{checked:data.showVerse}} onPress={()=>setData(d=>({...d,showVerse:!d.showVerse}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("होम पर दैनिक दोहा दिखाएँ","Show the daily verse on Home")}</Text><Toggle on={data.showVerse}/></Pressable>
           <Pressable accessibilityRole="switch" accessibilityLabel={L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")} accessibilityState={{checked:data.weeklySummary}} onPress={()=>setData(d=>({...d,weeklySummary:!d.weeklySummary}))} style={[s.settingToggle,{borderColor:c.line}]}><Text style={{color:c.ink,fontWeight:"700",flex:1,paddingRight:8}}>{L("रविवार शाम साप्ताहिक सारांश","Sunday evening weekly summary")}</Text><Toggle on={data.weeklySummary}/></Pressable>
@@ -1390,6 +1259,7 @@ function AppShell(){
           <Text style={[s.settingLabel,{color:c.ink}]}>{L("आपका डेटा","Your data")}</Text>
           <Text style={[s.helperText,{color:c.muted,marginBottom:8}]}>{L("आपका jap डेटा इस फ़ोन पर सेव होता है और Google खाते में अपने आप sync होता है।","Your jap data is saved on this phone and syncs to your Google account automatically.")}</Text>
           <View style={s.row}><View style={{flex:1}}><Button label={L("बैकअप सहेजें","Export backup")} onPress={exportData}/></View><View style={{flex:1}}><Button label={L("बैकअप लाएँ","Import backup")} quiet onPress={importData}/></View></View>
+          <View style={{marginTop:10}}><Button label={L("दैनिक इतिहास Excel (CSV) में","Daily history as Excel (CSV)")} quiet onPress={exportCsv}/></View>
         </Card>
         <Card>
           <SectionTitle title={L("आपका Google खाता","Your Google account")} sub={L("निजी जाप • सुरक्षित Cloud Backup","Private jap • secure cloud backup")}/>

@@ -1,6 +1,6 @@
 {
   "name": "ramnaam-sadhana",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "private": true,
   "main": "index.js",
   "scripts": {
@@ -8,7 +8,7 @@
     "android": "expo run:android",
     "test": "jest --runInBand",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 17",
+    "lint": "eslint . --max-warnings 16",
     "ios": "expo run:ios",
     "validate:config": "node scripts/validate-config.js",
     "verify": "npm run typecheck && npm run lint && npm run validate:config && npm test -- --watchAll=false"

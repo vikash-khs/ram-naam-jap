@@ -88,6 +88,8 @@ export function upcomingMahimaSlots(now: Date, days: number): {at: Date; index: 
 
 export type Niyam = {target: number; days: number; start: string};
 export const NIYAM_TARGETS = [5_000, 10_000, 21_000] as const;
+/** Common anushthan lengths: 11, 21, 30, 40 (mandala) and 108 days. */
+export const NIYAM_DAY_CHOICES = [11, 21, 30, 40, 108] as const;
 export const NIYAM_REMINDER_HOURS = [18, 20] as const;
 
 const addDays = (key: string, n: number) => {
