@@ -50,9 +50,9 @@ describe("naam themes", () => {
     expect(naamTheme("shiv").key).toBe("default");
     expect(naamTheme(undefined).key).toBe("default");
     // Light card with dark text in light mode; the name's colour is the accent in both modes.
-    expect(naamTheme("ram").hero[0]).toBe("#FFFFFF");
-    expect(naamTheme("ram").accent).toBe("#E8710A");
-    expect(naamTheme("ram", true).ink).toBe("#E8EAED");
+    expect(naamTheme("ram").hero[0]).toBe("#F59A3C");
+    expect(naamTheme("ram").center).toBe("#A8320A");
+    expect(naamTheme("ram", true).ink).toBe("#FBE9D4");
   });
 });
 

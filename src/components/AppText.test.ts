@@ -1,13 +1,13 @@
 import {familyFor, hasDevanagari} from "./AppText";
 
 describe("familyFor", () => {
-  it("maps font weights to Google Sans files", () => {
-    expect(familyFor(undefined)).toBe("GoogleSans_400Regular");
-    expect(familyFor("normal")).toBe("GoogleSans_400Regular");
-    expect(familyFor("500")).toBe("GoogleSans_400Regular");
-    expect(familyFor("600")).toBe("GoogleSans_500Medium");
-    expect(familyFor("800")).toBe("GoogleSans_500Medium");
-    expect(familyFor("bold")).toBe("GoogleSans_500Medium");
+  it("maps font weights to Mukta files", () => {
+    expect(familyFor(undefined)).toBe("Mukta_400Regular");
+    expect(familyFor("normal")).toBe("Mukta_400Regular");
+    expect(familyFor("500")).toBe("Mukta_500Medium");
+    expect(familyFor("600")).toBe("Mukta_600SemiBold");
+    expect(familyFor("bold")).toBe("Mukta_600SemiBold");
+    expect(familyFor("800")).toBe("Mukta_700Bold");
   });
 });
 

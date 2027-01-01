@@ -2,7 +2,7 @@
   "expo": {
     "name": "RamNaam Sadhana",
     "slug": "ram-naam-jap",
-    "version": "1.14.0",
+    "version": "1.15.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -48,7 +48,7 @@
     "android": {
       "package": "com.ramnaamsadhana.jap",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 21,
+      "versionCode": 22,
       "permissions": [
         "VIBRATE",
         "WAKE_LOCK",

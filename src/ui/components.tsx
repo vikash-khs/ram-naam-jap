@@ -31,7 +31,7 @@ export function Button({label, onPress, small = false, quiet = false}: {label: s
 /** Visual on/off switch used at the end of setting rows (the whole row is the tap target). */
 export function Toggle({on}: {on: boolean}) {
   const {c, dark} = useTheme();
-  return <View importantForAccessibility="no-hide-descendants" style={{width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: on ? c.gold : (dark ? "#5F6368" : "#C4C7C5"), justifyContent: "center"}}>
+  return <View importantForAccessibility="no-hide-descendants" style={{width: 44, height: 26, borderRadius: 13, padding: 3, backgroundColor: on ? c.gold : (dark ? "#5A4636" : "#DCC8B2"), justifyContent: "center"}}>
     <View style={{width: 20, height: 20, borderRadius: 10, backgroundColor: "#FFFFFF", alignSelf: on ? "flex-end" : "flex-start", shadowColor: "#000", shadowOpacity: 0.2, shadowRadius: 2, shadowOffset: {width: 0, height: 1}, elevation: 2}}/>
   </View>;
 }
@@ -46,9 +46,9 @@ export function ModalHeader({title, closeLabel, onClose}: {title: string; closeL
 }
 
 export function Chip({label, active, onPress}: {label: string; active?: boolean; onPress: () => void}) {
-  const {c, dark} = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected: !!active}} onPress={onPress} style={({pressed}) => [s.chip, {backgroundColor: active ? c.soft : "transparent", borderColor: active ? c.soft : c.line}, pressed && s.pressed]}>
-    <Text style={{color: active ? (dark ? "#D2E3FC" : "#0B57D0") : c.ink, fontSize: 13, fontWeight: "700"}}>{label}</Text>
+  const {c} = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected: !!active}} onPress={onPress} style={({pressed}) => [s.chip, {backgroundColor: active ? c.soft : "transparent", borderColor: active ? c.gold : c.line}, pressed && s.pressed]}>
+    <Text style={{color: active ? c.gold : c.ink, fontSize: 14, fontWeight: active ? "700" : "500"}}>{label}</Text>
   </Pressable>;
 }
 
