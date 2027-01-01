@@ -98,6 +98,9 @@ export type NaamTheme = {
   /** Main and secondary text on the card, and its dividers. */
   ink: string;
   soft: string;
+  /** Text on the tap disc, which is light on the saffron card. */
+  discInk: string;
+  discSoft: string;
   line: string;
   /** The tap circle in the middle of the mala. */
   disc: string;
@@ -111,24 +114,25 @@ export type NaamTheme = {
   bgLight?: string;
 };
 
-type Accent = {key: NaamTheme["key"]; accent: string; accentDark: string; deep: string; tint: string; tintDark: string};
+type Accent = {key: NaamTheme["key"]; accent: string; accentDark: string; deep: string; hero: [string, string, string]};
 const ACCENTS: Record<NaamTheme["key"], Accent> = {
-  // Google-style blue for every name without its own colour.
-  default: {key: "default", accent: "#1A73E8", accentDark: "#8AB4F8", deep: "#174EA6", tint: "#E8F0FE", tintDark: "#1F2A3C"},
+  // Temple saffron for every name without its own colour.
+  default: {key: "default", accent: "#D9560B", accentDark: "#FF9B45", deep: "#9A2E08", hero: ["#EE8A2E", "#D9560B", "#9A2E08"]},
   // Bhagwa (saffron) for Ram Naam.
-  bhagwa: {key: "bhagwa", accent: "#E8710A", accentDark: "#FCAD70", deep: "#B04A00", tint: "#FEEFE3", tintDark: "#3A2A1E"},
+  bhagwa: {key: "bhagwa", accent: "#E8710A", accentDark: "#FFA552", deep: "#A8320A", hero: ["#F59A3C", "#E0600F", "#A8320A"]},
   // Pitambar yellow, as worn by Premanand Ji Maharaj, for Radha naam.
-  pitambar: {key: "pitambar", accent: "#F9AB00", accentDark: "#FDD663", deep: "#9A6700", tint: "#FEF7E0", tintDark: "#3A331C"}
+  pitambar: {key: "pitambar", accent: "#E39A12", accentDark: "#FDD663", deep: "#8A5400", hero: ["#E9A82A", "#C9820C", "#8A5400"]}
 };
 
-/** Theme for the mala card. Light mode: white card with dark text; dark mode: dark card with light text. */
+/** Theme for the mala card: a saffron (or pitambar) card with cream text; at night a dark temple-brown card. */
 export function naamTheme(id: unknown, dark = false): NaamTheme {
   const a = id === "ram" || id === "sitaram" ? ACCENTS.bhagwa : id === "radha" || id === "radhakrishna" ? ACCENTS.pitambar : ACCENTS.default;
+  const night: [string, string, string] = ["#3A1E0F", "#27140A", "#1A0D07"];
   return dark
-    ? {key: a.key, hero: ["#1E2024", "#1E2024", "#1E2024"], heroDark: ["#1E2024", "#1E2024", "#1E2024"], ink: "#E8EAED", soft: "#9AA0A6", line: "#3C4043",
-       disc: a.tintDark, discBorder: a.accentDark, center: a.accentDark, accent: a.accentDark, beadOff: "#3C4043"}
-    : {key: a.key, hero: ["#FFFFFF", "#FFFFFF", "#FFFFFF"], heroDark: ["#1E2024", "#1E2024", "#1E2024"], ink: "#1F1F1F", soft: "#5F6368", line: "#E8EAED",
-       disc: a.tint, discBorder: a.accent, center: a.deep, accent: a.accent, beadOff: "#E3E6EA"};
+    ? {key: a.key, hero: night, heroDark: night, ink: "#FBE9D4", soft: "#C9A98C", line: "rgba(255,200,150,0.18)",
+       disc: "#2E1A0E", discBorder: a.accentDark, discInk: "#FBE9D4", discSoft: "#C9A98C", center: a.accentDark, accent: a.accentDark, beadOff: "rgba(255,210,170,0.2)"}
+    : {key: a.key, hero: a.hero, heroDark: night, ink: "#FFF8EE", soft: "rgba(255,244,228,0.85)", line: "rgba(255,236,210,0.34)",
+       disc: "#FFF6E9", discBorder: "#FFD9A0", discInk: "#3A1A0D", discSoft: "#7A5844", center: a.deep, accent: "#FFF1D2", beadOff: "rgba(110,30,0,0.30)"};
 }
 
 /** Name without the trailing "नाम" / "Naam", for compact chips. */

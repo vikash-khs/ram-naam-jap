@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.15.0 — Saffron temple theme (January 2027)
+
+### New look
+- **Saffron temple colours.** Warm ivory pages, saffron highlights and deep maroon text replace the Google Fit blue and grey.
+  At night the app turns a dark temple brown with the same saffron.
+- **The jap card is now saffron** (pitambar yellow for Radha naam), with a cream centre and cream beads.
+  Meditation uses a deep dusk colour instead of teal.
+- **New fonts.** Mukta for all text (drawn for Hindi and English together) and the Rozha One display serif for headings,
+  the chanted name and big numbers.
+- **New icons** in the bottom bar: folded hands (Jap), meditation, trends, trophy (Progress) and more.
+- Rounder buttons, pill-shaped choices, cards with a soft warm border.
+
 ## 1.14.0 — Two phones, one jap count (January 2027)
 
 ### Fixed

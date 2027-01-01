@@ -9,32 +9,36 @@ export type Palette = {
   gold: string; accent: string; soft: string; heroText: string; nav: string;
 };
 
-/** Accent used on dark/blue surfaces (brand mark, celebration numbers). */
-export const GOLD = "#FFFFFF";
+/** Accent used on dark/saffron surfaces (brand mark, celebration numbers). */
+export const GOLD = "#FFE3A8";
 
-/* Material 3 / Google Fit-style palettes. `gold` is the primary accent (kept under its old name to avoid churn). */
+/* "Saffron temple": warm ivory pages, saffron as the primary accent (kept under its old name `gold`), deep maroon ink.
+   Night is a dark temple brown with the same saffron, lifted for contrast. */
 export const light: Palette = {
-  bg: "#F6F8FC", surface: "#FFFFFF", surface2: "#F1F3F4", ink: "#1F1F1F", muted: "#5F6368",
-  line: "#E8EAED", gold: "#1A73E8", accent: "#E8710A", soft: "#E8F0FE", heroText: "#FFFFFF", nav: "#FFFFFF"
+  bg: "#FBF4EA", surface: "#FFFCF7", surface2: "#F6EADB", ink: "#3A1A0D", muted: "#7A5844",
+  line: "#EEDCC6", gold: "#D9560B", accent: "#9E1B1B", soft: "#FCE7D2", heroText: "#FFF8EE", nav: "#FFFCF7"
 };
 
 export const night: Palette = {
-  bg: "#202124", surface: "#2A2B2F", surface2: "#35363A", ink: "#E8EAED", muted: "#9AA0A6",
-  line: "#3C4043", gold: "#8AB4F8", accent: "#FCAD70", soft: "#2E3A4E", heroText: "#FFFFFF", nav: "#2A2B2F"
+  bg: "#140C08", surface: "#21150E", surface2: "#2D1D13", ink: "#F7E8D6", muted: "#C0A48D",
+  line: "#3B291D", gold: "#FF9B45", accent: "#F2C14E", soft: "#3A2415", heroText: "#FFF8EE", nav: "#1B110B"
 };
 
-/** Data colours, as in Google Fit: jap (blue) and dhyan (teal); a goal met shows green (light) or a teal check (dark, as Fit does). */
+/** Data colours: jap in saffron, dhyan in peacock teal, a goal met in leaf green. */
 export const DATA = {
-  jap: "#1A73E8", japDark: "#6E9CF7",
-  dhyan: "#12A4AF", dhyanDark: "#00D9B1",
-  met: "#1E8E3E", metDark: "#00D9B1"
+  jap: "#D9560B", japDark: "#FF9B45",
+  dhyan: "#0F7C72", dhyanDark: "#3CC8B4",
+  met: "#2F8F46", metDark: "#6FD08C"
 } as const;
+
+/** Display face for headings and big numbers (Rozha One, a high-contrast Devanagari and Latin serif). */
+export const DISPLAY = "RozhaOne";
 
 /** Colours for the current settings: night or light, high contrast, and the chosen name's light-mode page tint. */
 export function paletteFor(opts: {dark: boolean; highContrast: boolean; tintBg?: string}): Palette {
   const base = opts.dark ? night : light;
   const c0 = opts.highContrast ? {...base, muted: opts.dark ? "#DADCE0" : "#3C4043"} : base;
-  // The page stays neutral (Google Fit style); the chosen name's colour appears as an accent on the mala card instead.
+  // The page stays one warm tone; the chosen name's colour appears on the mala card instead.
   void opts.tintBg;
   return c0;
 }

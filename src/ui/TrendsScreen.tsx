@@ -6,7 +6,7 @@ import {Text} from "../components/AppText";
 import {en} from "../core/calculations";
 import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, addDays, calendarGrid, compactJap, lastNDays, monthTrend, weekTrend, weeksOfMonth, yearTrend, type DayStat} from "../core/trends";
 import {Card, Chip} from "./components";
-import {DATA, useTheme} from "./theme";
+import {DATA, DISPLAY, useTheme} from "./theme";
 
 /**
  * Trends, laid out like Google Fit: a summary (today's double ring, last 7 days, weekly target) and "My activity"
@@ -45,9 +45,9 @@ function DoubleRing({size, dhyan, jap, children}: {size: number; dhyan: number; 
   const teal = dark ? DATA.dhyanDark : DATA.dhyan;
   const blue = dark ? DATA.japDark : DATA.jap;
   return <View style={{width: size, height: size, alignItems: "center", justifyContent: "center"}}>
-    <Ring size={size} stroke={stroke} progress={dhyan} color={teal} track={dark ? "rgba(0,217,177,0.16)" : "rgba(18,164,175,0.14)"}/>
+    <Ring size={size} stroke={stroke} progress={dhyan} color={teal} track={dark ? "rgba(60,200,180,0.16)" : "rgba(15,124,114,0.14)"}/>
     <View style={{position: "absolute", left: stroke + gap, top: stroke + gap}}>
-      <Ring size={inner} stroke={stroke} progress={jap} color={blue} track={dark ? "rgba(110,156,247,0.18)" : "rgba(26,115,232,0.12)"}/>
+      <Ring size={inner} stroke={stroke} progress={jap} color={blue} track={dark ? "rgba(255,155,69,0.18)" : "rgba(217,86,11,0.14)"}/>
     </View>
     {children}
   </View>;
@@ -134,8 +134,8 @@ export default function TrendsScreen(p: Props) {
     <View style={{alignItems: "center", marginTop: 4}}>
       <DoubleRing size={250} dhyan={today.minutes / p.dhyanGoal} jap={today.jap / p.japGoal}>
         <View accessible accessibilityLabel={L("आज: ", "Today: ") + mins(today.minutes) + L(" ध्यान, ", " dhyan, ") + en(today.jap) + L(" जाप", " jap")} style={{alignItems: "center"}}>
-          <Text style={{color: TEAL, fontSize: 64, lineHeight: 70}}>{today.minutes}</Text>
-          <Text style={{color: BLUE, fontSize: 34, lineHeight: 40}}>{en(today.jap)}</Text>
+          <Text style={{color: TEAL, fontFamily: DISPLAY, fontSize: 60, lineHeight: 72}}>{today.minutes}</Text>
+          <Text style={{color: BLUE, fontFamily: DISPLAY, fontSize: 34, lineHeight: 40}}>{en(today.jap)}</Text>
         </View>
       </DoubleRing>
       <View style={{flexDirection: "row", gap: 26, marginTop: 18}}>
@@ -145,7 +145,7 @@ export default function TrendsScreen(p: Props) {
       <View style={{flexDirection: "row", alignSelf: "stretch", marginTop: 22, marginBottom: 18}}>
         {[[en(Math.floor(today.jap / Math.max(1, p.malaSize))), L("माला", "Malas")], [String(today.sessions), L("सत्र", "Sessions")], [compactJap(thisWeek.totalJap), L("इस सप्ताह", "This week")]].map(([v, l]) =>
           <View key={l} style={{flex: 1, alignItems: "center"}}>
-            <Text style={{color: BLUE, fontSize: 28}}>{v}</Text>
+            <Text style={{color: BLUE, fontFamily: DISPLAY, fontSize: 28}}>{v}</Text>
             <Text style={{color: c.ink, fontSize: 16, marginTop: 2}}>{l}</Text>
           </View>)}
       </View>
@@ -160,7 +160,7 @@ export default function TrendsScreen(p: Props) {
         <Text style={{color: c.muted, fontSize: 15, marginTop: 4}}>{L("पिछले 7 दिन", "Last 7 days")}</Text>
         <View style={{flexDirection: "row", alignItems: "flex-end", marginTop: 16}}>
           <View style={{marginRight: 10}}>
-            <Text style={{color: BLUE, fontSize: 30}}>{last7.filter(d => d.japMet && d.dhyanMet).length}/7</Text>
+            <Text style={{color: BLUE, fontFamily: DISPLAY, fontSize: 30}}>{last7.filter(d => d.japMet && d.dhyanMet).length}/7</Text>
             <Text style={{color: BLUE, fontSize: 15}}>{L("पूरे", "Achieved")}</Text>
           </View>
           <View style={{flex: 1, flexDirection: "row", justifyContent: "space-between"}}>
@@ -182,7 +182,7 @@ export default function TrendsScreen(p: Props) {
       <Text style={{color: c.muted, fontSize: 15, marginTop: 4}}>{range(thisWeek.start, thisWeek.end)}</Text>
       {([["jap", thisWeek.totalJap, p.japGoal * 7, BLUE, en], ["dhyan", thisWeek.totalMinutes, p.dhyanGoal * 7, TEAL, en]] as const).map(([k, have, want, col, f]) =>
         <View key={k} style={{flexDirection: "row", alignItems: "center", marginTop: 14, gap: 14}}>
-          <Text style={{color: col, fontSize: 24, minWidth: 130}}>{f(have)}<Text style={{color: col, fontSize: 13}}>{L(" / ", " of ")}</Text>{compactJap(want)}</Text>
+          <Text style={{color: col, fontFamily: DISPLAY, fontSize: 24, minWidth: 130}}>{f(have)}<Text style={{color: col, fontSize: 13}}>{L(" / ", " of ")}</Text>{compactJap(want)}</Text>
           <View style={{flex: 1, height: 10, borderRadius: 5, backgroundColor: c.surface2, overflow: "hidden"}}>
             <View style={{width: `${Math.min(100, (have / want) * 100)}%`, height: 10, borderRadius: 5, backgroundColor: col}}/>
           </View>
@@ -216,8 +216,8 @@ export default function TrendsScreen(p: Props) {
   const metricToggle = <View style={{flexDirection: "row", justifyContent: "center", gap: 12, marginVertical: 18}}>
     {([["dhyan", L("ध्यान मिनट", "Dhyan min")], ["jap", L("जाप", "Jap")]] as const).map(([k, label]) =>
       <Pressable key={k} accessibilityRole="button" accessibilityState={{selected: metric === k}} onPress={() => setMetric(k)}
-        style={{paddingHorizontal: 22, paddingVertical: 10, borderRadius: 12, borderWidth: metric === k ? 0 : 1.5, borderColor: c.muted, backgroundColor: metric === k ? (dark ? "#3B475C" : "#D3E3FD") : "transparent"}}>
-        <Text style={{color: metric === k ? (dark ? "#E8F0FE" : "#0B57D0") : c.ink, fontSize: 16}}>{label}</Text>
+        style={{paddingHorizontal: 22, paddingVertical: 10, borderRadius: 12, borderWidth: 1.5, borderColor: metric === k ? c.gold : c.line, backgroundColor: metric === k ? c.soft : "transparent"}}>
+        <Text style={{color: metric === k ? c.gold : c.ink, fontSize: 16}}>{label}</Text>
       </Pressable>)}
   </View>;
 
@@ -233,7 +233,7 @@ export default function TrendsScreen(p: Props) {
       prevLabel={L("पिछला दिन", "Previous day")} nextLabel={L("अगला दिन", "Next day")}/>
     <View style={{alignItems: "center"}}>
       <DoubleRing size={170} dhyan={dayStat.minutes / p.dhyanGoal} jap={dayStat.jap / p.japGoal}>
-        <Text style={{color: TEAL, fontSize: 40, lineHeight: 46}}>{dayStat.minutes}</Text>
+        <Text style={{color: TEAL, fontFamily: DISPLAY, fontSize: 40, lineHeight: 46}}>{dayStat.minutes}</Text>
         <Text style={{color: BLUE, fontSize: 22}}>{en(dayStat.jap)}</Text>
       </DoubleRing>
     </View>
@@ -241,7 +241,7 @@ export default function TrendsScreen(p: Props) {
       {[[mins(dayStat.minutes), L("ध्यान", "Dhyan"), dayStat.sessions + L(" सत्र", " sessions"), dayStat.dhyanMet, TEAL],
         [en(dayStat.jap), L("जाप", "Jap"), en(Math.floor(dayStat.jap / Math.max(1, p.malaSize))) + L(" माला", " malas"), dayStat.japMet, BLUE]].map(([v, l, sub, met, col]) =>
         <View key={String(l)} style={{flex: 1, alignItems: "center"}}>
-          <Text style={{color: col as string, fontSize: 24}}>{v as string}</Text>
+          <Text style={{color: col as string, fontFamily: DISPLAY, fontSize: 24}}>{v as string}</Text>
           <Text style={{color: c.ink, fontSize: 15, marginTop: 2}}>{l as string}{met ? " ✓" : ""}</Text>
           <Text style={{color: c.muted, fontSize: 13, marginTop: 2}}>{sub as string}</Text>
         </View>)}
@@ -270,7 +270,7 @@ export default function TrendsScreen(p: Props) {
           <Text style={{color: c.ink, fontSize: 20, marginTop: 4}}>{valueText(val(d))}</Text>
           {val(d) >= goalOf * 2 && <Text style={{color: color, fontSize: 14, marginTop: 2}}>{L("लक्ष्य से दोगुना", "Twice the goal")}</Text>}
         </View>
-        {metLabel(d) && <View style={{width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: dark ? "rgba(0,217,177,0.14)" : "#E6F4EA"}}>
+        {metLabel(d) && <View style={{width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: dark ? "rgba(111,208,140,0.14)" : "#E6F2E3"}}>
           <Ionicons name="checkmark" size={28} color={metric === "dhyan" ? TEAL : dark ? BLUE : MET}/>
         </View>}
       </Pressable>)}

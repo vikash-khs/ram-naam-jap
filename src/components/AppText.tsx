@@ -2,28 +2,31 @@ import React from "react";
 import {StyleSheet, Text as RNText, TextInput as RNTextInput, type TextInputProps, type TextProps} from "react-native";
 
 /**
- * App-wide typeface: Google Sans (the family Google Fit and other Google apps use).
- * It covers both Latin and Devanagari, so Hindi and English share one look.
+ * App-wide typeface: Mukta, a warm humanist face drawn for Devanagari and Latin together, so Hindi and English
+ * share one look. Headings and big numbers use the Rozha One display serif (see ui/theme DISPLAY).
  * Android does not synthesise bold for custom fonts, so each weight maps to its own font file.
  */
 export const FONT_FILES = {
-  GoogleSans_400Regular: "GoogleSans_400Regular",
-  GoogleSans_500Medium: "GoogleSans_500Medium"
+  Mukta_400Regular: "Mukta_400Regular",
+  Mukta_500Medium: "Mukta_500Medium",
+  Mukta_600SemiBold: "Mukta_600SemiBold",
+  Mukta_700Bold: "Mukta_700Bold"
 } as const;
 
-/**
- * Google Fit sets almost everything in Google Sans Regular, with Medium only for emphasis, which gives its light,
- * airy look. So heavier weights asked for by a style (600–900, "bold") are drawn in Medium, everything else in Regular.
- */
+/** Style weights map to Mukta files: 800+ Bold, 600–700 SemiBold, 500 Medium, everything else Regular. */
 export function familyFor(weight: unknown): string {
   const w = weight === "bold" ? 700 : weight === "normal" || weight == null ? 400 : Number(weight) || 400;
-  return w >= 600 ? FONT_FILES.GoogleSans_500Medium : FONT_FILES.GoogleSans_400Regular;
+  if (w >= 800) return FONT_FILES.Mukta_700Bold;
+  if (w >= 600) return FONT_FILES.Mukta_600SemiBold;
+  if (w >= 500) return FONT_FILES.Mukta_500Medium;
+  return FONT_FILES.Mukta_400Regular;
 }
 
 /** Styles that set their own fontFamily (e.g. the scripture serif) are left untouched. */
 function withFont(style: TextProps["style"]) {
   const flat = StyleSheet.flatten(style) || {};
-  if (flat.fontFamily) return style;
+  // A style with its own face (display serif, scripture serif) keeps it; the weight is reset so Android doesn't fake bold.
+  if (flat.fontFamily) return flat.fontWeight && flat.fontWeight !== "normal" ? [style, {fontWeight: "normal" as const}] : style;
   return [style, {fontFamily: familyFor(flat.fontWeight), fontWeight: "normal" as const}];
 }
 
