@@ -21,10 +21,10 @@ import {StatusBar} from "expo-status-bar";
 import {activateKeepAwakeAsync,deactivateKeepAwake} from "expo-keep-awake";
 import {AppData, DayRecord, Session, clearData, initialData, loadData, saveData} from "./core/storage";
 import {dayKey, en, milestoneCrossings, isLakhMilestone, MILESTONE_STEP, targetStats, MALA, shiftReminderTime, formatClock, lastNDays, longestStreak, averageActive, DAY_BADGES, badgeLabel, dayBadgeCounts, newDayBadges, nextDayBadge, STREAK_MILESTONES, GOAL_PRESETS, clampGoal, malasRemaining} from "./core/calculations";
-import {mergeSadhanaData} from "./core/cloudMerge";
+import {mergeIfChanged, mergeSadhanaData} from "./core/cloudMerge";
 import {firebaseConfigured, auth, signInWithGoogle, signOutFromGoogle, reauthenticateWithGoogle, deleteSignedInUser} from "./services/firebase";
 import {googleAuthErrorMessage} from "./core/googleAuthMessages";
-import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion} from "./services/cloudSync";
+import {loadCloudData, syncCloudData, deleteCloudData, getAccountDeletionMarker, clearAccountDeletionMarker, watchAccountDeletion, watchCloudState} from "./services/cloudSync";
 import {t} from "./core/i18n";
 import {addJap, reachesGoal, removeJap} from "./core/japCount";
 import {prepareImport} from "./core/backupImport";
@@ -134,6 +134,7 @@ function AppShell(){
   const [authError,setAuthError]=useState("");
   const [syncStatus,setSyncStatus]=useState<"syncing"|"synced"|"pending">("pending");
   const [syncNote,setSyncNote]=useState("");
+  const [lastSyncAt,setLastSyncAt]=useState(0);
   const [cloudBaselineUid,setCloudBaselineUid]=useState<string|null>(null);
   const [syncRetryKey,setSyncRetryKey]=useState(0);
   const deletingAccountRef=useRef(false);
@@ -437,6 +438,7 @@ function AppShell(){
         setCloudBaselineUid(uid);
         setSyncStatus("synced");
         setSyncNote("");
+        setLastSyncAt(Date.now());
       }catch(e){
         if(cancelled)return;
         setSyncStatus("pending");
@@ -463,6 +465,7 @@ function AppShell(){
         await syncCloudData(uid,authUser,data);
         setSyncStatus("synced");
         setSyncNote("");
+        setLastSyncAt(Date.now());
       }catch(e){
         setSyncStatus("pending");
         setSyncNote(L("क्लाउड में लिखना नहीं हो सका","Couldn't save to the cloud")+" ("+syncErrorCode(e)+"). "+L("जाप इस फ़ोन में सुरक्षित है; सिंक फिर कोशिश करेगा।","Your jap is saved on this phone; sync will try again."));
@@ -474,13 +477,16 @@ function AppShell(){
   const lastPullRef=useRef(0);
   const pullFromCloud=async(force=false)=>{
     if(!authUser||dataOwnerUid!==authUser.uid||cloudBaselineUid!==authUser.uid||!online)return;
-    if(!force&&Date.now()-lastPullRef.current<30000)return;
+    if(!force&&Date.now()-lastPullRef.current<5000)return;
     lastPullRef.current=Date.now();
     try{
       setSyncStatus("syncing");
       const cloud=await loadCloudData(authUser.uid);
-      if(cloud){quietDataChange();setData(d=>mergeSadhanaData(d,cloud));}
+      // Unchanged data keeps the same object, so a pull that brings nothing new never triggers a write back.
+      if(cloud){quietDataChange();setData(d=>mergeIfChanged(d,cloud));}
       setSyncStatus("synced");
+      setSyncNote("");
+      setLastSyncAt(Date.now());
     }catch(e){setSyncStatus("pending");setSyncNote(L("क्लाउड से पढ़ना नहीं हो सका","Couldn't read from the cloud")+" ("+syncErrorCode(e)+")");}
   };
   const pullRef=useRef(pullFromCloud);
@@ -489,6 +495,30 @@ function AppShell(){
     const sub=AppState.addEventListener("change",state=>{if(state==="active")void pullRef.current();});
     return()=>sub.remove();
   },[]);
+  // Two phones on one account: when the other phone saves, pull its jap in within a couple of seconds.
+  const writerRef=useRef(data.ledgerWriter);
+  writerRef.current=data.ledgerWriter;
+  const liveUid=authUser&&dataOwnerUid===authUser.uid&&cloudBaselineUid===authUser.uid&&online?authUser.uid:null;
+  useEffect(()=>{
+    if(!liveUid)return;
+    let timer:ReturnType<typeof setTimeout>|null=null;
+    let unsub:(()=>void)|null=null;
+    try{
+      unsub=watchCloudState(liveUid,(writer,state)=>{
+        if(writer===writerRef.current)return;
+        if(timer)clearTimeout(timer);
+        timer=setTimeout(()=>{
+          quietDataChange();
+          setData(d=>mergeIfChanged(d,state));
+          setSyncStatus("synced");
+          setLastSyncAt(Date.now());
+        },600);
+      });
+    }catch{/* the periodic pull below still keeps phones in step */}
+    // Fallback for networks where the live listener stalls: full check every five minutes while the app is open.
+    const poll=setInterval(()=>{if(AppState.currentState==="active")void pullRef.current();},300000);
+    return()=>{if(timer)clearTimeout(timer);clearInterval(poll);unsub?.();};
+  },[liveUid]);
   useEffect(()=>{
     const id=setInterval(()=>setNow(Date.now()),1000);
     const sub=AppState.addEventListener("change",()=>setNow(Date.now()));
@@ -1273,6 +1303,7 @@ function AppShell(){
               <Text style={{fontSize:10,fontWeight:"800",color:syncStatus==="synced"?"#27643C":c.ink}}>{syncStatus==="synced"?L("सिंक पूरा","SYNCED"):syncStatus==="syncing"?L("सिंक हो रहा","SYNCING"):L("लंबित","PENDING")}</Text>
             </View>
           </View>
+          {lastSyncAt>0&&<Text style={[s.helperText,{color:c.muted}]}>{L("अंतिम सिंक","Last synced")+": "+new Date(lastSyncAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})+" · "+L("दोनों फ़ोन में यही Google खाता होना चाहिए।","Use this same Google account on every phone.")}</Text>}
           {!!syncNote&&<Text style={[s.helperText,{color:c.muted}]}>{syncNote}</Text>}
           <View style={s.row}>
             <View style={{flex:1}}>

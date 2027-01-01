@@ -80,6 +80,17 @@ export function syncCloudData(uid:string,user:SadhanaUser,data:AppData):Promise<
   return next;
 }
 
+/** Calls back whenever another device has saved this account's state, so this phone can pull at once. */
+/** The state document carries the per-phone ledger, so it alone is enough to bring in the other phone's jap (one read per change). */
+export function watchCloudState(uid:string,onRemoteState:(writer:string,state:AppData)=>void,onError?:(e:unknown)=>void):Unsubscribe{
+  return onSnapshot(doc(requireDb(),"users",uid,"state","current"),snapshot=>{
+    if(!snapshot.exists()||snapshot.metadata.hasPendingWrites||snapshot.metadata.fromCache)return;
+    const state=snapshot.data();
+    const writer=state.ledgerWriter;
+    if(typeof writer==="string")onRemoteState(writer,{...state,days:{},sessions:[],photo:null,maharajPhotoUris:{}} as unknown as AppData);
+  },e=>onError?.(e));
+}
+
 const deletionMarkerRef=(uid:string)=>doc(requireDb(),"accountDeletionTombstones",uid);
 
 /** Publicly readable, content-free deletion marker lets other signed-in devices clear offline caches. */
