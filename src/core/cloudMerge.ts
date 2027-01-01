@@ -85,3 +85,19 @@ export function mergeSadhanaData(local:AppData,cloud:AppData):AppData{
     japSessions:mergeJapSessions(local.japSessions,cloud.japSessions)
   };
 }
+
+/** What sync cares about. Two copies with the same signature need no write, which stops two phones echoing each other. */
+export function syncSignature(d:AppData):string{
+  const days=Object.keys(d.days||{}).sort().map(k=>{const r=d.days[k];return k+":"+(r?.jap||0)+":"+(r?.sec||0)+":"+(r?.note||"")+":"+(r?.milestones||[]).length;});
+  return JSON.stringify([
+    d.totalJap,d.todayKey,d.todayJap,d.malasToday,d.chantSecToday,d.streak,d.lastActive,d.note,
+    d.ledger||{},d.ledgerBase||null,days,(d.sessions||[]).map(s=>s.id).sort(),
+    (d.japSessions||[]).length,d.naamTotals||{},(d.milestoneHistory||[]).length,(d.milestoneDates||[]).length
+  ]);
+}
+
+/** Merge the cloud copy in, but hand back the same object when nothing new arrived. */
+export function mergeIfChanged(local:AppData,cloud:AppData):AppData{
+  const merged=mergeSadhanaData(local,cloud);
+  return syncSignature(merged)===syncSignature(local)?local:merged;
+}

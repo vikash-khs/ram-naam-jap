@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.14.0 — Two phones, one jap count (January 2027)
+
+### Fixed
+- **Jap now appears on your other phone within seconds.** Before, a phone only fetched the other phone's jap when
+  the app was reopened, so a phone left open (for example in always-on jap mode) never updated. Now each phone
+  listens to your Google account's cloud copy and merges the other phone's jap live, while the app is open.
+  Totals add up across both phones; nothing is lost or counted twice.
+- Reopening the app now checks the cloud after 5 seconds instead of 30, and there is a full check every
+  5 minutes as a fallback.
+
+### New
+- **Last synced time** in More → Your Google account, with a reminder that every phone must use the same Google account.
+
 ## 1.13.0 — Less clutter, anushthan, year view, Excel export (December 2026)
 
 ### New
