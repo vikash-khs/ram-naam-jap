@@ -6,11 +6,12 @@ import {Text} from "../components/AppText";
 import {en} from "../core/calculations";
 import {DHYAN_GOAL_CHOICES, JAP_GOAL_CHOICES, addDays, calendarGrid, compactJap, lastNDays, monthTrend, weekTrend, weeksOfMonth, yearTrend, type DayStat} from "../core/trends";
 import {Card, Chip} from "./components";
+import Insights from "./Insights";
 import {DATA, DISPLAY, useTheme} from "./theme";
 
 /**
- * Trends, laid out like Google Fit: a summary (today's double ring, last 7 days, weekly target) and "My activity"
- * with Day / Week / Month tabs. Outer ring and teal = dhyan minutes; inner ring and blue = jap.
+ * Trends: today, then insights (long trend, what helps, usual range), the 7-day goals and weekly target, and
+ * "My activity" with Day / Week / Month / Year. Saffron = jap, peacock teal = dhyan.
  */
 type Props = {
   language: "hi" | "en";
@@ -19,6 +20,7 @@ type Props = {
   todayKey: string; todayJap: number; todayNote: string; malaSize: number;
   japGoal: number; dhyanGoal: number;
   setJapGoal: (n: number) => void; setDhyanGoal: (n: number) => void;
+  japSessions: {start: number; jap: number}[];
 };
 type Metric = "dhyan" | "jap";
 
@@ -116,7 +118,8 @@ export default function TrendsScreen(p: Props) {
   const week = useMemo(() => weekTrend(inp, goals, weekOffset), [inp, goals, weekOffset]);
   const thisWeek = useMemo(() => weekTrend(inp, goals, 0), [inp, goals]);
   const month = useMemo(() => monthTrend(inp, goals, monthOffset), [inp, goals, monthOffset]);
-  const last7 = useMemo(() => lastNDays(inp, goals, 7), [inp, goals]);
+  const last90 = useMemo(() => lastNDays(inp, goals, 90), [inp, goals]);
+  const last7 = useMemo(() => last90.slice(-7), [last90]);
   const today = last7[6];
 
   const fmt = (k: string, o: Intl.DateTimeFormatOptions) => parse(k).toLocaleDateString(locale, o);
@@ -131,30 +134,36 @@ export default function TrendsScreen(p: Props) {
 
   /* ---------- Summary (Fit home) ---------- */
   const summary = <>
-    <View style={{alignItems: "center", marginTop: 4}}>
-      <DoubleRing size={250} dhyan={today.minutes / p.dhyanGoal} jap={today.jap / p.japGoal}>
-        <View accessible accessibilityLabel={L("आज: ", "Today: ") + mins(today.minutes) + L(" ध्यान, ", " dhyan, ") + en(today.jap) + L(" जाप", " jap")} style={{alignItems: "center"}}>
-          <Text style={{color: TEAL, fontFamily: DISPLAY, fontSize: 60, lineHeight: 72}}>{today.minutes}</Text>
-          <Text style={{color: BLUE, fontFamily: DISPLAY, fontSize: 34, lineHeight: 40}}>{en(today.jap)}</Text>
-        </View>
-      </DoubleRing>
-      <View style={{flexDirection: "row", gap: 26, marginTop: 18}}>
-        <View style={{flexDirection: "row", alignItems: "center", gap: 6}}><Ionicons name="timer-outline" size={20} color={TEAL}/><Text style={{color: c.ink, fontSize: 18}}>{L("ध्यान मिनट", "Dhyan min")}</Text></View>
-        <View style={{flexDirection: "row", alignItems: "center", gap: 6}}><Ionicons name="ellipse-outline" size={18} color={BLUE}/><Text style={{color: c.ink, fontSize: 18}}>{L("जाप", "Jap")}</Text></View>
-      </View>
-      <View style={{flexDirection: "row", alignSelf: "stretch", marginTop: 22, marginBottom: 18}}>
-        {[[en(Math.floor(today.jap / Math.max(1, p.malaSize))), L("माला", "Malas")], [String(today.sessions), L("सत्र", "Sessions")], [compactJap(thisWeek.totalJap), L("इस सप्ताह", "This week")]].map(([v, l]) =>
+    <Card>
+      <Text accessibilityRole="header" style={{color: c.ink, fontFamily: DISPLAY, fontSize: 20}}>{L("आज", "Today")}</Text>
+      {([[L("जाप", "Jap"), today.jap, p.japGoal, BLUE, en(today.jap), L(" / ", " of ") + compactJap(p.japGoal)],
+        [L("ध्यान", "Dhyan"), today.minutes, p.dhyanGoal, TEAL, mins(today.minutes), L(" / ", " of ") + p.dhyanGoal]] as const).map(([label, have, want, col, big, of]) =>
+        <View key={label} accessible accessibilityLabel={label + ": " + big + of} style={{marginTop: 14}}>
+          <View style={{flexDirection: "row", alignItems: "baseline"}}>
+            <Text style={{flex: 1, color: c.muted, fontSize: 14}}>{label}</Text>
+            <Text style={{color: col, fontFamily: DISPLAY, fontSize: 24}}>{big}</Text>
+            <Text style={{color: c.muted, fontSize: 13}}>{of}</Text>
+            {have >= want && <Ionicons name="checkmark-circle" size={18} color={MET} style={{marginLeft: 6}}/>}
+          </View>
+          <View style={{height: 10, borderRadius: 5, backgroundColor: c.surface2, overflow: "hidden", marginTop: 6}}>
+            <View style={{width: `${Math.min(100, (have / Math.max(1, want)) * 100)}%`, height: 10, borderRadius: 5, backgroundColor: col}}/>
+          </View>
+        </View>)}
+      <View style={{flexDirection: "row", marginTop: 16, borderTopWidth: 1, borderColor: c.line, paddingTop: 12}}>
+        {[[en(Math.floor(today.jap / Math.max(1, p.malaSize))), L("माला", "Malas")], [String(today.sessions), L("ध्यान सत्र", "Dhyan sessions")], [compactJap(thisWeek.totalJap), L("इस सप्ताह जाप", "Jap this week")]].map(([v, l]) =>
           <View key={l} style={{flex: 1, alignItems: "center"}}>
-            <Text style={{color: BLUE, fontFamily: DISPLAY, fontSize: 28}}>{v}</Text>
-            <Text style={{color: c.ink, fontSize: 16, marginTop: 2}}>{l}</Text>
+            <Text style={{color: c.ink, fontFamily: DISPLAY, fontSize: 22}}>{v}</Text>
+            <Text style={{color: c.muted, fontSize: 12}}>{l}</Text>
           </View>)}
       </View>
-    </View>
+    </Card>
+
+    <Insights language={p.language} days={last90} japSessions={p.japSessions}/>
 
     <Card>
       <Pressable accessibilityRole="button" onPress={() => setView("week")}>
         <View style={{flexDirection: "row", alignItems: "center"}}>
-          <Text style={{flex: 1, color: c.ink, fontSize: 21}}>{L("आपके रोज़ के लक्ष्य", "Your daily goals")}</Text>
+          <Text style={{flex: 1, color: c.ink, fontFamily: DISPLAY, fontSize: 20}}>{L("आपके रोज़ के लक्ष्य", "Your daily goals")}</Text>
           <Ionicons name="chevron-forward" size={22} color={c.ink}/>
         </View>
         <Text style={{color: c.muted, fontSize: 15, marginTop: 4}}>{L("पिछले 7 दिन", "Last 7 days")}</Text>
@@ -176,7 +185,7 @@ export default function TrendsScreen(p: Props) {
 
     <Card>
       <View style={{flexDirection: "row", alignItems: "center"}}>
-        <Text style={{flex: 1, color: c.ink, fontSize: 21}}>{L("आपका साप्ताहिक लक्ष्य", "Your weekly target")}</Text>
+        <Text style={{flex: 1, color: c.ink, fontFamily: DISPLAY, fontSize: 20}}>{L("आपका साप्ताहिक लक्ष्य", "Your weekly target")}</Text>
         <Pressable accessibilityRole="button" accessibilityLabel={L("लक्ष्य बदलें", "Change goals")} onPress={() => setEditGoals(e => !e)} hitSlop={10}><Ionicons name={editGoals ? "chevron-up" : "create-outline"} size={22} color={c.ink}/></Pressable>
       </View>
       <Text style={{color: c.muted, fontSize: 15, marginTop: 4}}>{range(thisWeek.start, thisWeek.end)}</Text>
@@ -350,7 +359,7 @@ export default function TrendsScreen(p: Props) {
 
   return <>
     {summary}
-    <Text accessibilityRole="header" style={{color: c.ink, fontSize: 22, marginTop: 10, marginBottom: 6}}>{L("मेरी साधना", "My activity")}</Text>
+    <Text accessibilityRole="header" style={{color: c.ink, fontFamily: DISPLAY, fontSize: 22, marginTop: 10, marginBottom: 6}}>{L("मेरी साधना", "My activity")}</Text>
     {tabs}
     {view === "day" ? dayView : view === "week" ? weekView : view === "month" ? monthView : yearView}
   </>;

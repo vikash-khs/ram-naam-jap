@@ -1104,7 +1104,7 @@ function AppShell(){
       </>}
 
       {tab==="ट्रेंड"&&<TrendsScreen language={data.language} days={data.days} sessions={data.sessions} todayKey={data.todayKey} todayJap={data.todayJap} todayNote={data.note} malaSize={data.malaSize||108}
-        japGoal={data.trendJapGoal} dhyanGoal={data.dhyanGoal} setJapGoal={n=>setData(d=>({...d,trendJapGoal:n}))} setDhyanGoal={n=>setData(d=>({...d,dhyanGoal:n}))}/>}
+        japGoal={data.trendJapGoal} dhyanGoal={data.dhyanGoal} setJapGoal={n=>setData(d=>({...d,trendJapGoal:n}))} setDhyanGoal={n=>setData(d=>({...d,dhyanGoal:n}))} japSessions={data.japSessions}/>}
 
       {tab==="वाणी"&&<>
         <Pressable accessibilityRole="button" accessibilityLabel={L("अधिक पर वापस","Back to More")} onPress={()=>setTab("अधिक")} hitSlop={10} style={{flexDirection:"row",alignItems:"center",gap:4,marginBottom:8}}><Ionicons name="chevron-back" size={20} color={c.ink}/><Text style={{color:c.ink,fontWeight:"700"}}>{L("अधिक","More")}</Text></Pressable>
