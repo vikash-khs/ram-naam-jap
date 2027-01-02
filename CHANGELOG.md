@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.16.0 — Insight-led Trends (January 2027)
+
+### New Trends screen
+The old Google Fit-style double ring is gone. Trends now explains your sadhana, in the style of Apple Health, Bevel and Gentler Streak:
+- **Today**: jap and dhyan against your goals as simple bars, with malas, dhyan sessions and this week's jap.
+- **Trends**: is daily jap and dhyan rising, steady or easing off? Compares the last 30 days with the 30 before,
+  with a 13-week sparkline. Shows "still learning" until you have 3 weeks of history.
+- **What helps your sadhana**: patterns from your own last 90 days. Examples: how much more you chant on days you also meditate,
+  the effect of starting before 7 am, your strongest weekday, a day with room to grow, and momentum after a goal day.
+  Only clear patterns (10% or more, with enough days on both sides) are shown.
+- **Your usual range**: the middle half of your active days in the last month, the last 14 days plotted against it,
+  and a gentle line about today. It works for jap or dhyan.
+- Daily goals, weekly target, the calendar and Day / Week / Month / Year views stay below.
+
 ## 1.15.0 — Saffron temple theme (January 2027)
 
 ### New look
